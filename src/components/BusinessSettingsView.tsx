@@ -29,6 +29,7 @@ import {
   formatISODateSpanish,
   getSubscriptionStatus,
   LAUNCH_PRICING_BADGE,
+  MAX_BUSINESSES_PER_ACCOUNT,
   MONTHLY_PRICE_LABEL,
 } from '../finance/subscription';
 import {
@@ -67,12 +68,12 @@ interface BusinessSettingsViewProps {
   onToggleTheme: () => void;
   onUpdateActiveBusiness: (patch: Partial<BusinessWorkspace>) => void;
   onSelectBusiness: (id: string) => void;
-  onCreateBusiness: (name: string) => void;
-  onDuplicateBusiness: () => void;
-  onDeleteBusiness: (id: string) => void;
-  onClearDemoData: () => void;
-  onRestoreDemoData: () => void;
-  onImportState: (nextState: AppStorageState) => void;
+  onCreateBusiness: (name: string) => Promise<void> | void;
+  onDuplicateBusiness: () => Promise<void> | void;
+  onDeleteBusiness: (id: string) => Promise<void> | void;
+  onClearDemoData: () => Promise<void> | void;
+  onRestoreDemoData: () => Promise<void> | void;
+  onImportState: (nextState: AppStorageState) => Promise<void> | void;
   onReplayOnboardingTour?: () => void;
 }
 
@@ -118,11 +119,16 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
   onReplayOnboardingTour,
 }) => {
   const [newBusinessName, setNewBusinessName] = useState('');
+  const [businessActionNotice, setBusinessActionNotice] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const [backupMessage, setBackupMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
   const [confirmClear, setConfirmClear] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const atBusinessLimit = state.businesses.length >= MAX_BUSINESSES_PER_ACCOUNT;
   const subStatus = profile ? getSubscriptionStatus(profile) : null;
   const ownerSalaryImpact = calculateOwnerSalaryImpact(activeBusiness);
   const ivaEnabled = activeBusiness.ivaSettings?.enabled ?? true;
@@ -215,12 +221,60 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
     }
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBusinessActionNotice(null);
+    if (atBusinessLimit) {
+      setBusinessActionNotice({
+        type: 'err',
+        text: `Tu plan Equilibrio incluye hasta ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios administrados en simultáneo.`,
+      });
+      return;
+    }
     const clean = newBusinessName.trim();
     if (!clean) return;
-    onCreateBusiness(clean);
-    setNewBusinessName('');
+    try {
+      await onCreateBusiness(clean);
+      setNewBusinessName('');
+      setBusinessActionNotice({
+        type: 'ok',
+        text: `Negocio "${clean}" creado correctamente.`,
+      });
+    } catch (err) {
+      setBusinessActionNotice({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : `No pudimos crear el negocio. El máximo permitido es ${MAX_BUSINESSES_PER_ACCOUNT}.`,
+      });
+    }
+  };
+
+  const handleDuplicateClick = async () => {
+    setBusinessActionNotice(null);
+    if (atBusinessLimit) {
+      setBusinessActionNotice({
+        type: 'err',
+        text: `Tu plan Equilibrio incluye hasta ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios administrados en simultáneo.`,
+      });
+      return;
+    }
+    try {
+      await onDuplicateBusiness();
+      setBusinessActionNotice({
+        type: 'ok',
+        text: 'Escenario duplicado correctamente.',
+      });
+    } catch (err) {
+      setBusinessActionNotice({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : `No pudimos duplicar el negocio. El máximo permitido es ${MAX_BUSINESSES_PER_ACCOUNT}.`,
+      });
+    }
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -229,10 +283,13 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
     try {
       const text = await file.text();
       const validated = parseAndValidateBackup(text);
-      onImportState(validated);
+      await onImportState(validated);
       setBackupMessage({
         type: 'ok',
-        text: `Respaldo restaurado correctamente (${validated.businesses.length} negocios).`,
+        text: `Respaldo restaurado correctamente (${Math.min(
+          validated.businesses.length,
+          MAX_BUSINESSES_PER_ACCOUNT
+        )} negocios).`,
       });
     } catch (err) {
       setBackupMessage({
@@ -883,18 +940,45 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
         {/* Gestión de negocios / escenarios */}
         <SolidCard as="section" className="lg:col-span-6 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              Tus negocios y escenarios ({state.businesses.length})
-            </h2>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                Tus negocios y escenarios ({state.businesses.length} / {MAX_BUSINESSES_PER_ACCOUNT})
+              </h2>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Equilibrio permite administrar hasta {MAX_BUSINESSES_PER_ACCOUNT} empresas en
+                simultáneo.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={onDuplicateBusiness}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full border border-[var(--border-hairline)] text-xs font-semibold hover:bg-[var(--bg-soft-alt)] cursor-pointer"
+              disabled={atBusinessLimit}
+              onClick={() => void handleDuplicateClick()}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full border border-[var(--border-hairline)] text-xs font-semibold hover:bg-[var(--bg-soft-alt)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Duplicar actual</span>
             </button>
           </div>
+
+          {atBusinessLimit && (
+            <p className="text-xs font-semibold p-3 rounded-2xl bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn-text)]">
+              Tu plan Equilibrio incluye hasta {MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios
+              administrados en simultáneo. Si necesitas crear uno nuevo, elimina primero uno de los
+              existentes.
+            </p>
+          )}
+
+          {businessActionNotice && (
+            <p
+              className={`text-xs font-semibold p-3 rounded-2xl ${
+                businessActionNotice.type === 'ok'
+                  ? 'bg-[var(--pos-soft)] text-[var(--pos-text)]'
+                  : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
+              }`}
+            >
+              {businessActionNotice.text}
+            </p>
+          )}
 
           <div className="space-y-2">
             {state.businesses.map((biz) => {
@@ -932,7 +1016,10 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
                   {state.businesses.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => onDeleteBusiness(biz.id)}
+                      onClick={() => {
+                        setBusinessActionNotice(null);
+                        void onDeleteBusiness(biz.id);
+                      }}
                       aria-label={`Eliminar ${biz.name}`}
                       className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl hover:bg-[var(--danger-soft)] text-[var(--danger-text)] cursor-pointer"
                     >
@@ -947,18 +1034,24 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
           <form onSubmit={handleCreateSubmit} className="flex gap-2 pt-2">
             <input
               type="text"
-              placeholder="Nombre del nuevo negocio o escenario"
+              disabled={atBusinessLimit}
+              placeholder={
+                atBusinessLimit
+                  ? `Límite de ${MAX_BUSINESSES_PER_ACCOUNT} empresas alcanzado`
+                  : 'Nombre del nuevo negocio o escenario'
+              }
               value={newBusinessName}
               onChange={(e) => setNewBusinessName(e.target.value)}
-              className="boho-input flex-1"
+              className="boho-input flex-1 disabled:opacity-60"
             />
             <button
               type="submit"
+              disabled={atBusinessLimit || !newBusinessName.trim()}
               style={{
                 backgroundColor: 'var(--btn-navy-bg)',
                 color: 'var(--btn-navy-text)',
               }}
-              className="min-h-[44px] px-5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm hover:opacity-92 transition-opacity"
+              className="min-h-[44px] px-5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm hover:opacity-92 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <FolderPlus className="w-4 h-4" />
               <span>Crear</span>

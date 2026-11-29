@@ -4,12 +4,15 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   ANNUAL_PRICE_CLP,
   buildReceiptNumber,
+  calculateDiscountedClp,
   computeAnnualDueDate,
   computeNextCycleDueDate,
+  computePersonalBudgetNextDueDate,
   isComplimentaryClientEmail,
   MONTHLY_PRICE_CLP,
+  PERSONAL_BUDGET_PRICE_CLP,
 } from '../src/finance/subscription';
-import type { BillingDay, PlanType } from '../src/types/finance';
+import type { BillingDay, DiscountPercent, PlanType } from '../src/types/finance';
 import {
   getFirebaseAdminContext,
   getPublicAppBaseUrl,
@@ -28,10 +31,12 @@ export interface EquilibrioOrderDoc {
   uid: string;
   email: string;
   displayName: string;
-  productCode: 'equilibrio';
+  productCode: 'equilibrio' | 'personal_budget';
   planType: PlanType;
   billingDay?: BillingDay;
   amountCLP: number;
+  couponCode?: string;
+  discountPercent?: DiscountPercent;
   status: EquilibrioOrderStatus;
   mpPaymentId?: string;
   nextPaymentDueAt?: string;
@@ -264,6 +269,46 @@ export async function readEquilibrioPricingFromFirestore(db?: Firestore): Promis
   }
 }
 
+export async function readPersonalBudgetPricingFromFirestore(db?: Firestore): Promise<{
+  priceClp: number;
+  priceLabel: string;
+  subscriptionUrl: string;
+}> {
+  const envUrl = (process.env.VITE_MERCADOPAGO_PERSONAL_BUDGET_SUBSCRIPTION_URL || '').trim();
+  const defaults = {
+    priceClp: PERSONAL_BUDGET_PRICE_CLP,
+    priceLabel: '$990 / mes',
+    subscriptionUrl: /^https?:\/\//i.test(envUrl) ? envUrl : '',
+  };
+  if (!db) return defaults;
+
+  try {
+    const snap = await db.collection('appConfig').doc('public').get();
+    if (!snap.exists) return defaults;
+    const data = snap.data() as {
+      personalBudgetPriceClp?: number;
+      personalBudgetPriceLabel?: string;
+      personalBudgetSubscriptionUrl?: string;
+    };
+    const priceClp =
+      typeof data.personalBudgetPriceClp === 'number' && data.personalBudgetPriceClp >= 100
+        ? Math.round(data.personalBudgetPriceClp)
+        : PERSONAL_BUDGET_PRICE_CLP;
+    const customLabel =
+      typeof data.personalBudgetPriceLabel === 'string' && data.personalBudgetPriceLabel.trim()
+        ? data.personalBudgetPriceLabel.trim().slice(0, 60)
+        : `$${priceClp.toLocaleString('es-CL')} / mes`;
+    const rawSubUrl = (data.personalBudgetSubscriptionUrl || '').trim();
+    return {
+      priceClp,
+      priceLabel: customLabel,
+      subscriptionUrl: /^https?:\/\//i.test(rawSubUrl) ? rawSubUrl : defaults.subscriptionUrl,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export async function createEquilibrioCheckoutOrder(params: {
   req: Request;
   uid: string;
@@ -271,11 +316,13 @@ export async function createEquilibrioCheckoutOrder(params: {
   displayName: string;
   planType: PlanType;
   billingDay?: BillingDay;
+  coupon?: { code: string; discountPercent: DiscountPercent };
 }): Promise<{
   ok: boolean;
   orderId: string;
   checkoutUrl: string;
   mode: 'preference' | 'static_fallback';
+  amountCLP?: number;
   message: string;
 }> {
   const orderId = `eq_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
@@ -296,8 +343,17 @@ export async function createEquilibrioCheckoutOrder(params: {
   }
 
   const pricing = await readEquilibrioPricingFromFirestore(db);
-  const amountCLP = isAnnual ? pricing.annualPriceClp : pricing.monthlyPriceClp;
+  const baseAmountCLP = isAnnual ? pricing.annualPriceClp : pricing.monthlyPriceClp;
+  const priceCalc = calculateDiscountedClp(baseAmountCLP, params.coupon?.discountPercent);
+  const amountCLP = priceCalc.finalClp;
   const fallbackUrl = isAnnual ? pricing.annualPaymentUrl : pricing.monthlyPaymentUrl;
+  const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+
+  if (!mpToken && params.coupon) {
+    throw new Error(
+      'Para cobrar con cupón de descuento en Mercado Pago es necesario configurar MERCADOPAGO_ACCESS_TOKEN en el servidor.'
+    );
+  }
 
   if (db) {
     try {
@@ -316,6 +372,10 @@ export async function createEquilibrioCheckoutOrder(params: {
       if (safeBillingDay) {
         orderPayload.billingDay = safeBillingDay;
       }
+      if (params.coupon) {
+        orderPayload.couponCode = params.coupon.code;
+        orderPayload.discountPercent = params.coupon.discountPercent;
+      }
       await db.collection('equilibrioOrders').doc(orderId).set(orderPayload);
     } catch (err) {
       if (!isAdminCredentialError(err)) {
@@ -324,12 +384,18 @@ export async function createEquilibrioCheckoutOrder(params: {
     }
   }
 
-  const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (mpToken) {
     const baseUrl = getPublicAppBaseUrl(params.req);
     const backSuccess = `${baseUrl}/?equilibrio_order=${encodeURIComponent(orderId)}&mp_return=success`;
     const backPending = `${baseUrl}/?equilibrio_order=${encodeURIComponent(orderId)}&mp_return=pending`;
     const backFailure = `${baseUrl}/?equilibrio_order=${encodeURIComponent(orderId)}&mp_return=failure`;
+
+    const baseTitle = isAnnual
+      ? 'GROWy Equilibrio · Plan Anual (12 meses)'
+      : 'GROWy Equilibrio · Plan Mensual';
+    const itemTitle = params.coupon
+      ? `${baseTitle} (Cupón ${params.coupon.code} -${params.coupon.discountPercent}%)`
+      : baseTitle;
 
     try {
       const prefRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
@@ -342,9 +408,7 @@ export async function createEquilibrioCheckoutOrder(params: {
           items: [
             {
               id: isAnnual ? 'equilibrio-anual' : 'equilibrio-mensual',
-              title: isAnnual
-                ? 'GROWy Equilibrio · Plan Anual (12 meses)'
-                : 'GROWy Equilibrio · Plan Mensual',
+              title: itemTitle,
               description: isAnnual
                 ? 'Acceso completo por 12 meses a Equilibrio de GROWy'
                 : `Suscripción mensual Equilibrio (renovación día ${safeBillingDay ?? 5})`,
@@ -364,6 +428,12 @@ export async function createEquilibrioCheckoutOrder(params: {
             productCode: 'equilibrio',
             planType: isAnnual ? 'annual' : 'monthly',
             ...(safeBillingDay ? { billingDay: safeBillingDay } : {}),
+            ...(params.coupon
+              ? {
+                  couponCode: params.coupon.code,
+                  discountPercent: params.coupon.discountPercent,
+                }
+              : {}),
           },
           back_urls: {
             success: backSuccess,
@@ -388,12 +458,17 @@ export async function createEquilibrioCheckoutOrder(params: {
             orderId,
             checkoutUrl,
             mode: 'preference',
+            amountCLP,
             message: 'Redirigiendo al pago oficial en Mercado Pago...',
           };
         }
       }
     } catch (err) {
       console.warn('[Equilibrio Checkout] Falló creación de preferencia MP:', err);
+    }
+
+    if (params.coupon) {
+      throw new Error('No pudimos generar la preferencia de pago con descuento en Mercado Pago.');
     }
   }
 
@@ -402,8 +477,166 @@ export async function createEquilibrioCheckoutOrder(params: {
     orderId,
     checkoutUrl: fallbackUrl,
     mode: 'static_fallback',
+    amountCLP,
     message:
       'Abriendo el enlace oficial de Mercado Pago. Asegúrate de pagar con tu mismo correo de GROWy.',
+  };
+}
+
+export async function createPersonalBudgetCheckoutOrder(params: {
+  req: Request;
+  uid: string;
+  email: string;
+  displayName: string;
+  coupon?: { code: string; discountPercent: DiscountPercent };
+}): Promise<{
+  ok: boolean;
+  orderId: string;
+  checkoutUrl: string;
+  mode: 'preference' | 'static_fallback';
+  amountCLP: number;
+  message: string;
+}> {
+  const orderId = `pb_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  let db: Firestore | undefined;
+  try {
+    db = getFirebaseAdminContext().db;
+  } catch {
+    db = undefined;
+  }
+
+  const pricing = await readPersonalBudgetPricingFromFirestore(db);
+  const priceCalc = calculateDiscountedClp(pricing.priceClp, params.coupon?.discountPercent);
+  const amountCLP = priceCalc.finalClp;
+  const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+
+  if (!mpToken && params.coupon) {
+    throw new Error(
+      'Para cobrar con cupón de descuento en Mercado Pago es necesario configurar MERCADOPAGO_ACCESS_TOKEN en el servidor.'
+    );
+  }
+
+  if (!mpToken && !pricing.subscriptionUrl) {
+    throw new Error(
+      'El administrador aún no ha configurado el link de suscripción de Mercado Pago para Presupuesto Personal.'
+    );
+  }
+
+  if (db) {
+    try {
+      const orderPayload: Record<string, unknown> = {
+        id: orderId,
+        uid: params.uid,
+        email: params.email,
+        displayName: clampStr(params.displayName, 100) || params.email,
+        productCode: 'personal_budget',
+        planType: 'monthly',
+        amountCLP,
+        status: 'pendiente',
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (params.coupon) {
+        orderPayload.couponCode = params.coupon.code;
+        orderPayload.discountPercent = params.coupon.discountPercent;
+      }
+      await db.collection('equilibrioOrders').doc(orderId).set(orderPayload);
+    } catch (err) {
+      if (!isAdminCredentialError(err)) {
+        console.warn('[PersonalBudget Checkout] No se pudo guardar orden en Firestore:', err);
+      }
+    }
+  }
+
+  if (mpToken && (params.coupon || !pricing.subscriptionUrl)) {
+    const baseUrl = getPublicAppBaseUrl(params.req);
+    const backSuccess = `${baseUrl}/?personal_budget_order=${encodeURIComponent(orderId)}&mp_return=success`;
+    const backPending = `${baseUrl}/?personal_budget_order=${encodeURIComponent(orderId)}&mp_return=pending`;
+    const backFailure = `${baseUrl}/?personal_budget_order=${encodeURIComponent(orderId)}&mp_return=failure`;
+    const itemTitle = params.coupon
+      ? `GROWy Presupuesto Personal · Suscripción Mensual (Cupón ${params.coupon.code} -${params.coupon.discountPercent}%)`
+      : 'GROWy Presupuesto Personal · Suscripción Mensual';
+
+    try {
+      const prefRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${mpToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              id: 'personal-budget-mensual',
+              title: itemTitle,
+              description: 'Presupuesto Personal para Creadores de Grandes Ideas ($990 CLP / mes)',
+              quantity: 1,
+              currency_id: 'CLP',
+              unit_price: amountCLP,
+            },
+          ],
+          payer: {
+            name: clampStr(params.displayName, 100),
+            email: params.email,
+          },
+          external_reference: orderId,
+          metadata: {
+            uid: params.uid,
+            email: params.email,
+            productCode: 'personal_budget',
+            planType: 'monthly',
+            ...(params.coupon
+              ? {
+                  couponCode: params.coupon.code,
+                  discountPercent: params.coupon.discountPercent,
+                }
+              : {}),
+          },
+          back_urls: {
+            success: backSuccess,
+            pending: backPending,
+            failure: backFailure,
+          },
+          auto_return: 'approved',
+          notification_url: `${baseUrl}/api/webhooks/payment?source_news=webhooks`,
+          statement_descriptor: 'GROWY PERSONAL',
+        }),
+      });
+
+      if (prefRes.ok) {
+        const prefData = (await prefRes.json()) as {
+          init_point?: string;
+          sandbox_init_point?: string;
+        };
+        const checkoutUrl = prefData.init_point || prefData.sandbox_init_point;
+        if (checkoutUrl) {
+          return {
+            ok: true,
+            orderId,
+            checkoutUrl,
+            mode: 'preference',
+            amountCLP,
+            message: 'Redirigiendo a Mercado Pago para activar Presupuesto Personal...',
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[PersonalBudget Checkout] Falló creación de preferencia MP:', err);
+    }
+
+    if (params.coupon) {
+      throw new Error('No pudimos generar la preferencia con descuento en Mercado Pago.');
+    }
+  }
+
+  return {
+    ok: true,
+    orderId,
+    checkoutUrl: pricing.subscriptionUrl,
+    mode: 'static_fallback',
+    amountCLP,
+    message:
+      'Abriendo el enlace oficial de suscripción en Mercado Pago. Asegúrate de pagar con tu mismo correo de GROWy.',
   };
 }
 
@@ -691,9 +924,14 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    let orderCouponCode: string | undefined;
     if (orderRef) {
       const orderSnap = await tx.get(orderRef);
       if (orderSnap.exists) {
+        const orderData = orderSnap.data() as { couponCode?: string };
+        if (typeof orderData.couponCode === 'string' && orderData.couponCode.trim()) {
+          orderCouponCode = orderData.couponCode.trim();
+        }
         tx.update(orderRef, {
           status: 'pagada',
           mpPaymentId: cleanPaymentId,
@@ -725,6 +963,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       email: (userData.email || params.payerEmail || '').trim(),
       displayName: (userData.displayName || userData.email || 'Emprendedor').trim(),
       nextPaymentDueAt: nextDue,
+      couponCode: orderCouponCode,
     };
   });
 
@@ -774,6 +1013,20 @@ export async function activateEquilibrioPaymentIdempotent(params: {
     }
   }
 
+  if (txOutcome.couponCode) {
+    try {
+      await db
+        .collection('discountCoupons')
+        .doc(txOutcome.couponCode)
+        .update({
+          usageCount: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+    } catch {
+      // No bloquear activación si falla contador secundario
+    }
+  }
+
   try {
     await db.collection('adminLogs').add({
       adminUid: 'system-webhook',
@@ -795,6 +1048,224 @@ export async function activateEquilibrioPaymentIdempotent(params: {
     alreadyProcessed: false,
     uid: params.uid,
     planType: params.planType,
+    nextPaymentDueAt: txOutcome.nextPaymentDueAt,
+    emailed,
+  };
+}
+
+export async function activatePersonalBudgetPaymentIdempotent(params: {
+  mpPaymentId: string;
+  uid: string;
+  amountCLP: number;
+  orderId?: string;
+  payerEmail?: string;
+}): Promise<{
+  ok: boolean;
+  alreadyProcessed: boolean;
+  uid: string;
+  nextPaymentDueAt?: string;
+  emailed?: boolean;
+  reason?: string;
+}> {
+  const cleanPaymentId = params.mpPaymentId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
+  if (!cleanPaymentId) {
+    return {
+      ok: false,
+      alreadyProcessed: false,
+      uid: params.uid,
+      reason: 'missing_payment_id',
+    };
+  }
+
+  const { db } = getFirebaseAdminContext();
+  const processedDocId = `mp_pb_${cleanPaymentId}`;
+  const processedRef = db.collection('processedPayments').doc(processedDocId);
+  const userRef = db.collection('users').doc(params.uid);
+  const paymentHistoryRef = userRef.collection('paymentHistory').doc(processedDocId);
+  const orderRef =
+    params.orderId && params.orderId.startsWith('pb_')
+      ? db.collection('equilibrioOrders').doc(params.orderId)
+      : null;
+
+  const nowISO = new Date().toISOString();
+  const receiptNumber = buildReceiptNumber(`PB-${cleanPaymentId}`, nowISO);
+
+  const txOutcome = await db.runTransaction(async (tx) => {
+    const processedSnap = await tx.get(processedRef);
+    if (processedSnap.exists) {
+      const existingData = processedSnap.data() as {
+        outcome?: string;
+        nextPaymentDueAt?: string;
+      };
+      if (existingData.outcome === 'activated') {
+        return {
+          status: 'already_processed' as const,
+          nextPaymentDueAt: existingData.nextPaymentDueAt,
+        };
+      }
+    }
+
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) {
+      return { status: 'user_not_found' as const };
+    }
+
+    const userData = userSnap.data() as {
+      email?: string;
+      displayName?: string;
+      personalBudgetNextPaymentDueAt?: string;
+    };
+
+    const existingDueISO =
+      typeof userData.personalBudgetNextPaymentDueAt === 'string'
+        ? userData.personalBudgetNextPaymentDueAt
+        : undefined;
+    const nextDue = computePersonalBudgetNextDueDate(existingDueISO);
+
+    tx.update(userRef, {
+      personalBudgetAccessStatus: 'active',
+      personalBudgetNextPaymentDueAt: nextDue,
+      personalBudgetLastPaymentAt: nowISO,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    tx.set(paymentHistoryRef, {
+      id: processedDocId,
+      ownerUid: params.uid,
+      planType: 'monthly',
+      amountClp: Math.max(0, Math.round(params.amountCLP)),
+      transactionId: cleanPaymentId,
+      paymentMethod: 'mercadopago',
+      paidAt: nowISO,
+      periodCoveredEnd: nextDue,
+      receiptStatus: 'disponible_descarga',
+      receiptNumber,
+      notes: 'Producto 02: Presupuesto Personal ($990/mes) · Activación Mercado Pago',
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    let orderCouponCode: string | undefined;
+    if (orderRef) {
+      const orderSnap = await tx.get(orderRef);
+      if (orderSnap.exists) {
+        const orderData = orderSnap.data() as { couponCode?: string };
+        if (typeof orderData.couponCode === 'string' && orderData.couponCode.trim()) {
+          orderCouponCode = orderData.couponCode.trim();
+        }
+        tx.update(orderRef, {
+          status: 'pagada',
+          mpPaymentId: cleanPaymentId,
+          paidAt: nowISO,
+          nextPaymentDueAt: nextDue,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+
+    tx.set(processedRef, {
+      id: processedDocId,
+      mpPaymentId: cleanPaymentId,
+      productCode: 'personal_budget',
+      planType: 'monthly',
+      uid: params.uid,
+      email: (userData.email || params.payerEmail || '').toLowerCase().slice(0, 160),
+      ...(params.orderId ? { orderId: params.orderId } : {}),
+      amountCLP: Math.max(0, Math.round(params.amountCLP)),
+      status: 'approved',
+      outcome: 'activated',
+      nextPaymentDueAt: nextDue,
+      processedAt: nowISO,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      status: 'activated' as const,
+      email: (userData.email || params.payerEmail || '').trim(),
+      displayName: (userData.displayName || userData.email || 'Emprendedor').trim(),
+      nextPaymentDueAt: nextDue,
+      couponCode: orderCouponCode,
+    };
+  });
+
+  if (txOutcome.status === 'already_processed') {
+    return {
+      ok: true,
+      alreadyProcessed: true,
+      uid: params.uid,
+      nextPaymentDueAt: txOutcome.nextPaymentDueAt,
+    };
+  }
+
+  if (txOutcome.status === 'user_not_found') {
+    return {
+      ok: false,
+      alreadyProcessed: false,
+      uid: params.uid,
+      reason: 'user_not_found',
+    };
+  }
+
+  let emailed = false;
+  if (txOutcome.email) {
+    emailed = await sendEquilibrioReceiptEmailServer({
+      email: txOutcome.email,
+      displayName: txOutcome.displayName,
+      planType: 'monthly',
+      amountClp: params.amountCLP,
+      transactionId: cleanPaymentId,
+      paidAt: nowISO,
+      periodCoveredEnd: txOutcome.nextPaymentDueAt,
+      receiptNumber,
+    });
+    if (emailed) {
+      try {
+        await paymentHistoryRef.update({
+          receiptStatus: 'enviado_correo',
+          receiptSentTo: txOutcome.email.slice(0, 160),
+          receiptSentAt: new Date().toISOString(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch {
+        // Silencioso
+      }
+    }
+  }
+
+  if (txOutcome.couponCode) {
+    try {
+      await db
+        .collection('discountCoupons')
+        .doc(txOutcome.couponCode)
+        .update({
+          usageCount: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+    } catch {
+      // Silencioso
+    }
+  }
+
+  try {
+    await db.collection('adminLogs').add({
+      adminUid: 'system-webhook',
+      adminEmail: 'mercadopago@growy.app',
+      action: 'Activación Presupuesto Personal MP',
+      target: (txOutcome.email || params.uid).slice(0, 160),
+      details: `Producto 02 ($${Math.round(params.amountCLP).toLocaleString('es-CL')}) · Pago MP-${cleanPaymentId} · Vence ${txOutcome.nextPaymentDueAt}`.slice(
+        0,
+        400
+      ),
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch {
+    // Silencioso
+  }
+
+  return {
+    ok: true,
+    alreadyProcessed: false,
+    uid: params.uid,
     nextPaymentDueAt: txOutcome.nextPaymentDueAt,
     emailed,
   };
@@ -853,13 +1324,29 @@ export async function handleEquilibrioNonApprovedStatus(params: {
 
   let targetUid = params.uidHint;
   let targetOrderId = params.orderId;
-  let detectedProductCode: 'equilibrio' | 'excel_lite' =
-    targetOrderId?.startsWith('exl_') ? 'excel_lite' : 'equilibrio';
+  let detectedProductCode: 'equilibrio' | 'excel_lite' | 'personal_budget' =
+    targetOrderId?.startsWith('exl_')
+      ? 'excel_lite'
+      : targetOrderId?.startsWith('pb_') || targetOrderId?.endsWith('_personal_budget')
+        ? 'personal_budget'
+        : 'equilibrio';
 
-  if (!targetUid && targetOrderId && targetOrderId.startsWith('eq_')) {
+  if (!targetUid && targetOrderId && (targetOrderId.startsWith('eq_') || targetOrderId.startsWith('pb_'))) {
     const orderSnap = await db.collection('equilibrioOrders').doc(targetOrderId).get();
     if (orderSnap.exists) {
-      targetUid = (orderSnap.data() as EquilibrioOrderDoc).uid;
+      const ord = orderSnap.data() as EquilibrioOrderDoc;
+      targetUid = ord.uid;
+      if (ord.productCode === 'personal_budget') {
+        detectedProductCode = 'personal_budget';
+      }
+    }
+  }
+
+  if (!targetUid && targetOrderId?.startsWith('growy_') && targetOrderId.endsWith('_personal_budget')) {
+    const m = /^growy_([a-zA-Z0-9_-]+)_personal_budget$/.exec(targetOrderId);
+    if (m) {
+      targetUid = m[1];
+      detectedProductCode = 'personal_budget';
     }
   }
 
@@ -869,21 +1356,31 @@ export async function handleEquilibrioNonApprovedStatus(params: {
       const procData = procSnap.data() as {
         uid?: string;
         orderId?: string;
-        productCode?: 'equilibrio' | 'excel_lite';
+        productCode?: 'equilibrio' | 'excel_lite' | 'personal_budget';
       };
       if (procData.productCode === 'excel_lite') {
         detectedProductCode = 'excel_lite';
+      } else if (procData.productCode === 'personal_budget') {
+        detectedProductCode = 'personal_budget';
       }
       if (!targetOrderId && procData.orderId) {
         targetOrderId = procData.orderId;
       }
-      if (!targetUid && procData.productCode === 'equilibrio') {
+      if (!targetUid && procData.productCode !== 'excel_lite') {
         targetUid = procData.uid;
+      }
+    } else if (detectedProductCode === 'personal_budget' || (!targetOrderId && (params.amountCLP ?? 0) > 0 && (params.amountCLP ?? 0) <= 1500)) {
+      const pbProcSnap = await db.collection('processedPayments').doc(`mp_pb_${cleanPaymentId}`).get();
+      if (pbProcSnap.exists) {
+        const procData = pbProcSnap.data() as { uid?: string; orderId?: string };
+        detectedProductCode = 'personal_budget';
+        targetOrderId = targetOrderId || procData.orderId;
+        targetUid = targetUid || procData.uid;
       }
     }
   }
 
-  if (!targetUid && detectedProductCode === 'equilibrio' && params.payerEmail) {
+  if (!targetUid && detectedProductCode !== 'excel_lite' && params.payerEmail) {
     const cleanPayerEmail = params.payerEmail.trim().toLowerCase();
     if (cleanPayerEmail) {
       const userMatchSnap = await db
@@ -911,7 +1408,7 @@ export async function handleEquilibrioNonApprovedStatus(params: {
         );
     }
 
-    if (targetOrderId && targetOrderId.startsWith('eq_')) {
+    if (targetOrderId && (targetOrderId.startsWith('eq_') || targetOrderId.startsWith('pb_'))) {
       await db
         .collection('equilibrioOrders')
         .doc(targetOrderId)
@@ -926,12 +1423,16 @@ export async function handleEquilibrioNonApprovedStatus(params: {
     }
 
     if (cleanPaymentId) {
+      const procId =
+        detectedProductCode === 'personal_budget'
+          ? `mp_pb_${cleanPaymentId}`
+          : `mp_${cleanPaymentId}`;
       await db
         .collection('processedPayments')
-        .doc(`mp_${cleanPaymentId}`)
+        .doc(procId)
         .set(
           {
-            id: `mp_${cleanPaymentId}`,
+            id: procId,
             mpPaymentId: cleanPaymentId,
             productCode: detectedProductCode,
             ...(targetUid ? { uid: targetUid } : {}),
@@ -947,7 +1448,19 @@ export async function handleEquilibrioNonApprovedStatus(params: {
         );
     }
 
-    if (targetUid && detectedProductCode === 'equilibrio') {
+    if (targetUid && detectedProductCode === 'personal_budget') {
+      const userRef = db.collection('users').doc(targetUid);
+      const userSnap = await userRef.get();
+      if (userSnap.exists) {
+        const u = userSnap.data() as { role?: string; email?: string };
+        if (u.role !== 'admin' && !isComplimentaryClientEmail(u.email)) {
+          await userRef.update({
+            personalBudgetAccessStatus: 'revoked',
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    } else if (targetUid && detectedProductCode === 'equilibrio') {
       const userRef = db.collection('users').doc(targetUid);
       const userSnap = await userRef.get();
       if (userSnap.exists) {
@@ -987,17 +1500,24 @@ export async function handleEquilibrioNonApprovedStatus(params: {
     const userRef = db.collection('users').doc(targetUid);
     const userSnap = await userRef.get();
     if (userSnap.exists) {
-      await userRef.update({
-        mpSubscriptionStatus: cleanStatus === 'paused' ? 'paused' : 'cancelled',
-        autoRenewEnabled: false,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (detectedProductCode === 'personal_budget') {
+        await userRef.update({
+          personalBudgetSubscriptionStatus: cleanStatus === 'paused' ? 'paused' : 'cancelled',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else {
+        await userRef.update({
+          mpSubscriptionStatus: cleanStatus === 'paused' ? 'paused' : 'cancelled',
+          autoRenewEnabled: false,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
     }
     return { handled: true, action: 'marked_rejected' };
   }
 
   if (cleanStatus === 'rejected' || cleanStatus === 'cancelled') {
-    if (targetOrderId && targetOrderId.startsWith('eq_')) {
+    if (targetOrderId && (targetOrderId.startsWith('eq_') || targetOrderId.startsWith('pb_'))) {
       await db
         .collection('equilibrioOrders')
         .doc(targetOrderId)
@@ -1031,6 +1551,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
 }): Promise<
   | {
       found: true;
+      productCode: 'equilibrio' | 'personal_budget';
       uid: string;
       planType: PlanType;
       billingDayHint?: BillingDay;
@@ -1041,7 +1562,37 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
 > {
   const { db } = getFirebaseAdminContext();
   const pricing = await readEquilibrioPricingFromFirestore(db);
+  const pbPricing = await readPersonalBudgetPricingFromFirestore(db);
   const extRef = (params.externalReference || '').trim();
+
+  // 0. Orden o suscripción explícita de Presupuesto Personal (pb_... o growy_<uid>_personal_budget)
+  if (extRef.startsWith('pb_')) {
+    const orderSnap = await db.collection('equilibrioOrders').doc(extRef).get();
+    if (orderSnap.exists) {
+      const order = orderSnap.data() as EquilibrioOrderDoc;
+      return {
+        found: true,
+        productCode: 'personal_budget',
+        uid: order.uid,
+        planType: 'monthly',
+        orderId: extRef,
+        minExpectedCLP: order.amountCLP || pbPricing.priceClp,
+      };
+    }
+  }
+
+  if (extRef.startsWith('growy_') && extRef.endsWith('_personal_budget')) {
+    const matchPb = /^growy_([a-zA-Z0-9_-]+)_personal_budget$/.exec(extRef);
+    if (matchPb) {
+      return {
+        found: true,
+        productCode: 'personal_budget',
+        uid: matchPb[1],
+        planType: 'monthly',
+        minExpectedCLP: pbPricing.priceClp,
+      };
+    }
+  }
 
   // 1. Orden explícita creada vía /api/payments/equilibrio-checkout
   if (extRef.startsWith('eq_')) {
@@ -1050,6 +1601,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
       const order = orderSnap.data() as EquilibrioOrderDoc;
       return {
         found: true,
+        productCode: 'equilibrio',
         uid: order.uid,
         planType: order.planType === 'annual' ? 'annual' : 'monthly',
         billingDayHint: order.billingDay,
@@ -1066,6 +1618,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
       const planType: PlanType = match[2] === 'annual' ? 'annual' : 'monthly';
       return {
         found: true,
+        productCode: 'equilibrio',
         uid: match[1],
         planType,
         minExpectedCLP: planType === 'annual' ? pricing.annualPriceClp : pricing.monthlyPriceClp,
@@ -1076,6 +1629,15 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
   // 3. Metadata explícita de Checkout Pro
   const metaUid = typeof params.metadata?.uid === 'string' ? params.metadata.uid.trim() : '';
   if (metaUid && /^[a-zA-Z0-9_-]{4,128}$/.test(metaUid)) {
+    if (params.metadata?.productCode === 'personal_budget') {
+      return {
+        found: true,
+        productCode: 'personal_budget',
+        uid: metaUid,
+        planType: 'monthly',
+        minExpectedCLP: Math.min(pbPricing.priceClp, 495),
+      };
+    }
     const metaPlan: PlanType =
       params.metadata?.planType === 'annual' || params.amountCLP >= 45000 ? 'annual' : 'monthly';
     const metaDayRaw = Number(params.metadata?.billingDay);
@@ -1083,11 +1645,49 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
       metaDayRaw === 5 || metaDayRaw === 15 || metaDayRaw === 30 ? metaDayRaw : undefined;
     return {
       found: true,
+      productCode: 'equilibrio',
       uid: metaUid,
       planType: metaPlan,
       billingDayHint: metaDay,
       minExpectedCLP: metaPlan === 'annual' ? pricing.annualPriceClp : pricing.monthlyPriceClp,
     };
+  }
+
+  // 3B. Link estático de suscripción Presupuesto Personal ($990 / mes, rango $450 - $1.500 sin prefijo eq_/exl_)
+  const candidateEmail = (params.payerEmail || '').trim().toLowerCase();
+  if (
+    params.amountCLP > 0 &&
+    params.amountCLP >= Math.max(400, Math.round(pbPricing.priceClp * 0.5)) &&
+    params.amountCLP <= Math.max(1500, Math.round(pbPricing.priceClp * 1.3))
+  ) {
+    if (candidateEmail) {
+      const snap = await db
+        .collection('users')
+        .where('email', '==', candidateEmail)
+        .limit(2)
+        .get();
+      if (snap.size === 1) {
+        return {
+          found: true,
+          productCode: 'personal_budget',
+          uid: snap.docs[0].id,
+          planType: 'monthly',
+          minExpectedCLP: pbPricing.priceClp,
+        };
+      }
+    }
+    if (params.uidHint && /^[a-zA-Z0-9_-]{4,128}$/.test(params.uidHint)) {
+      const userSnap = await db.collection('users').doc(params.uidHint).get();
+      if (userSnap.exists) {
+        return {
+          found: true,
+          productCode: 'personal_budget',
+          uid: params.uidHint,
+          planType: 'monthly',
+          minExpectedCLP: pbPricing.priceClp,
+        };
+      }
+    }
   }
 
   // 4. Respaldo para links fijos antiguos sin external_reference: coincidencia por correo
@@ -1096,7 +1696,6 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
     return { found: false, reason: 'amount_below_equilibrio_minimum' };
   }
 
-  const candidateEmail = (params.payerEmail || '').trim().toLowerCase();
   if (candidateEmail) {
     const snap = await db
       .collection('users')
@@ -1109,6 +1708,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
         params.amountCLP >= 45000 || params.planHint === 'annual' ? 'annual' : 'monthly';
       return {
         found: true,
+        productCode: 'equilibrio',
         uid: userDoc.id,
         planType: detectedPlan,
         minExpectedCLP: detectedPlan === 'annual' ? pricing.annualPriceClp : pricing.monthlyPriceClp,
@@ -1128,6 +1728,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
           params.amountCLP >= 45000 || params.planHint === 'annual' ? 'annual' : 'monthly';
         return {
           found: true,
+          productCode: 'equilibrio',
           uid: params.uidHint,
           planType: detectedPlan,
           minExpectedCLP: detectedPlan === 'annual' ? pricing.annualPriceClp : pricing.monthlyPriceClp,

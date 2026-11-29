@@ -28,9 +28,15 @@ import {
   computeAnnualDueDate,
   computeInitialNextDueDate,
   computeNextCycleDueDate,
+  computePersonalBudgetNextDueDate,
+  isAllowedCouponDiscount,
   isComplimentaryClientEmail,
+  MAX_BUSINESSES_PER_ACCOUNT,
   MONTHLY_PRICE_CLP,
   MONTHLY_PRICE_LABEL,
+  normalizeCouponCode,
+  PERSONAL_BUDGET_PRICE_CLP,
+  PERSONAL_BUDGET_PRICE_LABEL,
 } from '../finance/subscription';
 import type {
   AccessCode,
@@ -40,6 +46,9 @@ import type {
   AppConfig,
   BillingDay,
   BusinessWorkspace,
+  CartItemId,
+  DiscountCoupon,
+  DiscountPercent,
   ExcelOrderRecord,
   FaqCategory,
   FaqItem,
@@ -85,6 +94,9 @@ export const DEFAULT_ANNUAL_SUBSCRIPTION_URL =
 export const DEFAULT_EXCEL_MERCADOPAGO_URL =
   import.meta.env.VITE_MERCADOPAGO_EXCEL_PAYMENT_URL ||
   'https://mpago.la/2QPhp4N';
+
+export const DEFAULT_PERSONAL_BUDGET_SUBSCRIPTION_URL =
+  import.meta.env.VITE_MERCADOPAGO_PERSONAL_BUDGET_SUBSCRIPTION_URL || '';
 
 const LEGACY_MONTHLY_PAYMENT_URLS = new Set([
   'https://mpago.la/2WauQDR',
@@ -256,8 +268,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     'Growy te explica tus cifras de forma simple, para que te dediques a hacer crecer lo que imaginas.',
   guaranteeText:
     'Elige $5.990/mes o $49.990/año (12 meses) en Mercado Pago. Al vencer el mes o el año, el acceso se pausa hasta renovar con tu link de pago.',
-  refundGuaranteeText:
-    'Garantía de tranquilidad: si pruebas Equilibrio durante tus primeros 7 días y sientes que no te da claridad, escríbenos y te devolvemos el 100% de tu pago.',
+  refundGuaranteeText: '',
   whatsappUrl: '',
   testimonials: [],
   contactEmail: BOOTSTRAPPED_ADMIN_EMAIL,
@@ -270,6 +281,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   excelPriceAmount: 4990,
   excelPaymentUrl: DEFAULT_EXCEL_MERCADOPAGO_URL,
   excelActive: true,
+  personalBudgetPriceClp: PERSONAL_BUDGET_PRICE_CLP,
+  personalBudgetPriceLabel: PERSONAL_BUDGET_PRICE_LABEL,
+  personalBudgetSubscriptionUrl: DEFAULT_PERSONAL_BUDGET_SUBSCRIPTION_URL,
   landingContent: DEFAULT_LANDING_CONTENT,
 };
 
@@ -484,6 +498,7 @@ export function subscribeAppConfig(onUpdate: (config: AppConfig) => void): () =>
             : remote.priceLabel || DEFAULT_APP_CONFIG.priceLabel,
           currencyNote: effectiveCurrencyNote,
           guaranteeText: effectiveGuaranteeText,
+          refundGuaranteeText: '',
           welcomeMessage: effectiveWelcomeMessage,
           paymentUrl: effectivePaymentUrl,
           annualPaymentUrl: effectiveAnnualPaymentUrl,
@@ -519,6 +534,17 @@ export function subscribeAppConfig(onUpdate: (config: AppConfig) => void): () =>
               ? remote.excelPaymentUrl
               : DEFAULT_EXCEL_MERCADOPAGO_URL,
           excelActive: remote.excelActive !== false,
+          personalBudgetPriceClp:
+            typeof remote.personalBudgetPriceClp === 'number' && remote.personalBudgetPriceClp >= 100
+              ? Math.round(remote.personalBudgetPriceClp)
+              : PERSONAL_BUDGET_PRICE_CLP,
+          personalBudgetPriceLabel:
+            remote.personalBudgetPriceLabel || PERSONAL_BUDGET_PRICE_LABEL,
+          personalBudgetSubscriptionUrl:
+            typeof remote.personalBudgetSubscriptionUrl === 'string' &&
+            /^https?:\/\//i.test(remote.personalBudgetSubscriptionUrl.trim())
+              ? remote.personalBudgetSubscriptionUrl.trim()
+              : DEFAULT_PERSONAL_BUDGET_SUBSCRIPTION_URL,
           landingContent: {
             ...DEFAULT_LANDING_CONTENT,
             ...migratedLanding,
@@ -623,6 +649,9 @@ export async function ensureAdminSeedDefaults(): Promise<void> {
       if (data.welcomeMessage?.includes('$50.000')) {
         patch.welcomeMessage = data.welcomeMessage.replace(/\$50\.000/g, '$49.990');
       }
+      if (data.refundGuaranteeText) {
+        patch.refundGuaranteeText = '';
+      }
       if (!data.excelPaymentUrl || isLegacyOrPlaceholderExcelUrl(data.excelPaymentUrl)) {
         patch.excelPaymentUrl = DEFAULT_EXCEL_MERCADOPAGO_URL;
       }
@@ -637,6 +666,18 @@ export async function ensureAdminSeedDefaults(): Promise<void> {
       }
       if (typeof data.excelActive !== 'boolean') {
         patch.excelActive = true;
+      }
+      if (
+        typeof data.personalBudgetPriceClp !== 'number' ||
+        data.personalBudgetPriceClp < 100
+      ) {
+        patch.personalBudgetPriceClp = PERSONAL_BUDGET_PRICE_CLP;
+      }
+      if (!data.personalBudgetPriceLabel) {
+        patch.personalBudgetPriceLabel = PERSONAL_BUDGET_PRICE_LABEL;
+      }
+      if (typeof data.personalBudgetSubscriptionUrl !== 'string') {
+        patch.personalBudgetSubscriptionUrl = DEFAULT_PERSONAL_BUDGET_SUBSCRIPTION_URL;
       }
       if (Object.keys(patch).length > 0) {
         await updateDoc(configRef, {
@@ -1040,6 +1081,7 @@ export async function verifyMercadoPagoPayment(params: {
 }): Promise<{
   verified: boolean;
   activated: boolean;
+  productCode?: 'equilibrio' | 'personal_budget';
   planType?: PlanType;
   nextPaymentDueAt?: string;
   message: string;
@@ -1063,6 +1105,7 @@ export async function verifyMercadoPagoPayment(params: {
     const data = (await res.json()) as {
       verified?: boolean;
       activated?: boolean;
+      productCode?: 'equilibrio' | 'personal_budget';
       planType?: PlanType;
       nextPaymentDueAt?: string;
       message?: string;
@@ -1070,6 +1113,7 @@ export async function verifyMercadoPagoPayment(params: {
     return {
       verified: Boolean(data.verified),
       activated: Boolean(data.activated),
+      productCode: data.productCode,
       planType: data.planType,
       nextPaymentDueAt: data.nextPaymentDueAt,
       message:
@@ -1090,17 +1134,20 @@ export async function createEquilibrioCheckoutSession(params: {
   profile: UserProfile;
   planType: PlanType;
   appConfig: AppConfig;
+  couponCode?: string;
 }): Promise<{
   ok: boolean;
   orderId?: string;
   checkoutUrl: string;
   mode: 'preference' | 'static_fallback';
+  amountCLP?: number;
   message: string;
 }> {
   const fallbackUrl =
     params.planType === 'annual'
       ? params.appConfig.annualPaymentUrl || params.appConfig.paymentUrl
       : params.appConfig.paymentUrl;
+  const cleanCoupon = params.couponCode ? normalizeCouponCode(params.couponCode) : '';
 
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1115,29 +1162,45 @@ export async function createEquilibrioCheckoutSession(params: {
       body: JSON.stringify({
         planType: params.planType,
         billingDay: params.profile.billingDay,
+        ...(cleanCoupon ? { couponCode: cleanCoupon } : {}),
       }),
     });
-    if (!res.ok) {
-      throw new Error('Checkout fallback');
-    }
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       orderId?: string;
       checkoutUrl?: string;
       mode?: 'preference' | 'static_fallback';
+      amountCLP?: number;
       message?: string;
+      error?: string;
     };
+    if (!res.ok) {
+      if (cleanCoupon) {
+        throw new Error(
+          data.error ||
+            data.message ||
+            'No pudimos aplicar el cupón al enlace de pago en este momento.'
+        );
+      }
+      throw new Error('Checkout fallback');
+    }
     if (data.ok && data.checkoutUrl) {
       return {
         ok: true,
         orderId: data.orderId,
         checkoutUrl: data.checkoutUrl,
         mode: data.mode || 'preference',
+        amountCLP: data.amountCLP,
         message: data.message || 'Redirigiendo a Mercado Pago...',
       };
     }
-  } catch {
-    // Fallback al link oficial estático si el servidor o red no responden
+  } catch (err) {
+    if (cleanCoupon) {
+      throw err instanceof Error
+        ? err
+        : new Error('No pudimos generar el cobro con tu cupón de descuento.');
+    }
+    // Fallback al link oficial estático si el servidor o red no responden y no hay cupón
   }
 
   return {
@@ -1146,6 +1209,82 @@ export async function createEquilibrioCheckoutSession(params: {
     mode: 'static_fallback',
     message:
       'Abriendo el enlace oficial de Mercado Pago. Asegúrate de pagar con tu mismo correo de GROWy.',
+  };
+}
+
+export async function createPersonalBudgetCheckoutSession(params: {
+  appConfig: AppConfig;
+  couponCode?: string;
+}): Promise<{
+  ok: boolean;
+  orderId?: string;
+  checkoutUrl: string;
+  mode: 'preference' | 'static_fallback';
+  amountCLP?: number;
+  message: string;
+}> {
+  const fallbackUrl = (params.appConfig.personalBudgetSubscriptionUrl || '').trim();
+  const cleanCoupon = params.couponCode ? normalizeCouponCode(params.couponCode) : '';
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  try {
+    const res = await fetch('/api/payments/personal-budget-checkout', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...(cleanCoupon ? { couponCode: cleanCoupon } : {}),
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      orderId?: string;
+      checkoutUrl?: string;
+      mode?: 'preference' | 'static_fallback';
+      amountCLP?: number;
+      message?: string;
+      error?: string;
+    };
+    if (!res.ok) {
+      throw new Error(
+        data.error ||
+          data.message ||
+          'No pudimos preparar tu suscripción de Presupuesto Personal en este momento.'
+      );
+    }
+    if (data.ok && data.checkoutUrl) {
+      return {
+        ok: true,
+        orderId: data.orderId,
+        checkoutUrl: data.checkoutUrl,
+        mode: data.mode || 'preference',
+        amountCLP: data.amountCLP,
+        message: data.message || 'Redirigiendo a Mercado Pago...',
+      };
+    }
+  } catch (err) {
+    if (cleanCoupon || !/^https?:\/\//i.test(fallbackUrl)) {
+      throw err instanceof Error
+        ? err
+        : new Error('No pudimos generar el link de pago para Presupuesto Personal.');
+    }
+  }
+
+  if (!/^https?:\/\//i.test(fallbackUrl)) {
+    throw new Error(
+      'El administrador aún no ha configurado el link de suscripción de Mercado Pago para Presupuesto Personal.'
+    );
+  }
+
+  return {
+    ok: true,
+    checkoutUrl: fallbackUrl,
+    mode: 'static_fallback',
+    message: 'Abriendo el enlace oficial de suscripción de Mercado Pago ($990 / mes).',
   };
 }
 
@@ -1508,6 +1647,15 @@ export async function saveUserBusiness(
 
   try {
     if (isNew) {
+      const existingSnap = await getDocs(collection(db, `users/${uid}/businesses`));
+      if (
+        !existingSnap.docs.some((d) => d.id === business.id) &&
+        existingSnap.size >= MAX_BUSINESSES_PER_ACCOUNT
+      ) {
+        throw new Error(
+          `El producto Equilibrio permite administrar un máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios.`
+        );
+      }
       await setDoc(ref, {
         ...payload,
         createdAt: serverTimestamp(),
@@ -1516,6 +1664,12 @@ export async function saveUserBusiness(
     } else {
       const existing = await getDoc(ref);
       if (!existing.exists()) {
+        const existingSnap = await getDocs(collection(db, `users/${uid}/businesses`));
+        if (existingSnap.size >= MAX_BUSINESSES_PER_ACCOUNT) {
+          throw new Error(
+            `El producto Equilibrio permite administrar un máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios.`
+          );
+        }
         await setDoc(ref, {
           ...payload,
           createdAt: serverTimestamp(),
@@ -1529,6 +1683,12 @@ export async function saveUserBusiness(
       }
     }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('máximo de')
+    ) {
+      throw error;
+    }
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }
 }
@@ -1974,6 +2134,61 @@ export async function adminRegisterAnnualPayment(params: {
   }
 }
 
+export async function adminRegisterPersonalBudgetPayment(params: {
+  admin: UserProfile;
+  targetUser: UserProfile;
+  paymentReference?: string;
+  transactionId?: string;
+  amountClp?: number;
+}): Promise<{ nextDue: string; emailed: boolean }> {
+  const { admin, targetUser } = params;
+  const nextDue = computePersonalBudgetNextDueDate(targetUser.personalBudgetNextPaymentDueAt);
+  const path = `users/${targetUser.uid}`;
+  const paidAtISO = new Date().toISOString();
+  const txId =
+    clampStr(params.transactionId, 160) ||
+    `MP-PB-${Date.now().toString(36).toUpperCase()}`;
+  const resolvedAmount =
+    typeof params.amountClp === 'number' && params.amountClp >= 100
+      ? Math.round(params.amountClp)
+      : PERSONAL_BUDGET_PRICE_CLP;
+
+  try {
+    await updateDoc(doc(db, 'users', targetUser.uid), {
+      personalBudgetAccessStatus: 'active',
+      personalBudgetNextPaymentDueAt: nextDue,
+      personalBudgetLastPaymentAt: paidAtISO,
+      personalBudgetSubscriptionStatus: 'authorized',
+      updatedAt: serverTimestamp(),
+    });
+
+    const historyEntry = await recordPaymentAndSendReceipt({
+      uid: targetUser.uid,
+      email: targetUser.email,
+      displayName: targetUser.displayName,
+      planType: 'monthly',
+      amountClp: resolvedAmount,
+      transactionId: txId,
+      paymentMethod: params.transactionId ? 'mercadopago' : 'registro_admin',
+      paidAt: paidAtISO,
+      periodCoveredEnd: nextDue,
+      notes: 'Suscripción mensual Presupuesto Personal ($990 CLP/mes)',
+    });
+
+    await logAdminAction({
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: 'Activar Presupuesto Personal ($990)',
+      target: targetUser.email,
+      details: `Tx: ${txId} · Vigencia hasta ${nextDue}`,
+    });
+
+    return { nextDue, emailed: historyEntry.receiptStatus === 'enviado_correo' };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function adminDeleteUser(admin: UserProfile, targetUser: UserProfile): Promise<void> {
   if (targetUser.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     throw new Error('No es posible eliminar la cuenta del administrador principal.');
@@ -2216,7 +2431,6 @@ export async function adminSaveAppConfig(admin: UserProfile, nextConfig: AppConf
         : ANNUAL_PRICE_CLP;
 
     const cleanWhatsapp = clampStr(nextConfig.whatsappUrl, 300);
-    const cleanRefundGuarantee = clampStr(nextConfig.refundGuaranteeText, 500);
     const cleanTestimonials = sanitizeTestimonials(nextConfig.testimonials);
     const excelPriceAmount =
       typeof nextConfig.excelPriceAmount === 'number' &&
@@ -2224,6 +2438,18 @@ export async function adminSaveAppConfig(admin: UserProfile, nextConfig: AppConf
       nextConfig.excelPriceAmount >= 0
         ? Math.min(10000000, Math.round(nextConfig.excelPriceAmount))
         : (DEFAULT_APP_CONFIG.excelPriceAmount ?? 4990);
+    const personalBudgetPriceClp =
+      typeof nextConfig.personalBudgetPriceClp === 'number' &&
+      Number.isFinite(nextConfig.personalBudgetPriceClp) &&
+      nextConfig.personalBudgetPriceClp >= 100
+        ? Math.min(10000000, Math.round(nextConfig.personalBudgetPriceClp))
+        : PERSONAL_BUDGET_PRICE_CLP;
+    const rawPbUrl = clampStr(nextConfig.personalBudgetSubscriptionUrl, 500);
+    if (rawPbUrl && !/^https?:\/\//i.test(rawPbUrl)) {
+      throw new Error(
+        'El link de suscripción de Mercado Pago para Presupuesto Personal debe comenzar con https:// o http://.'
+      );
+    }
 
     await setDoc(doc(db, 'appConfig', 'public'), {
       paymentUrl: clampStr(nextConfig.paymentUrl, 500),
@@ -2247,7 +2473,7 @@ export async function adminSaveAppConfig(admin: UserProfile, nextConfig: AppConf
       heroTitle: clampStr(nextConfig.heroTitle, 160),
       heroSubtitle: clampStr(nextConfig.heroSubtitle, 400),
       guaranteeText: clampStr(nextConfig.guaranteeText, 400),
-      refundGuaranteeText: cleanRefundGuarantee,
+      refundGuaranteeText: '',
       whatsappUrl: cleanWhatsapp,
       testimonials: cleanTestimonials,
       contactEmail: clampStr(nextConfig.contactEmail, 120),
@@ -2261,6 +2487,10 @@ export async function adminSaveAppConfig(admin: UserProfile, nextConfig: AppConf
       excelPriceAmount,
       excelPaymentUrl: clampStr(nextConfig.excelPaymentUrl, 500),
       excelActive: nextConfig.excelActive !== false,
+      personalBudgetPriceClp,
+      personalBudgetPriceLabel:
+        clampStr(nextConfig.personalBudgetPriceLabel, 60) || PERSONAL_BUDGET_PRICE_LABEL,
+      personalBudgetSubscriptionUrl: rawPbUrl,
       landingContent: sanitizeLandingContent(nextConfig.landingContent),
       updatedAt: serverTimestamp(),
     });
@@ -2269,7 +2499,7 @@ export async function adminSaveAppConfig(admin: UserProfile, nextConfig: AppConf
       adminEmail: admin.email,
       action: 'Actualizar configuración global',
       target: 'appConfig/public',
-      details: `Precio: ${nextConfig.priceLabel} (Mensual $${monthlyPriceClp} / Anual $${annualPriceClp}) · Excel: ${nextConfig.excelActive !== false ? nextConfig.excelPriceLabel : 'Oculto'} · Testimonios: ${cleanTestimonials.length}`,
+      details: `Precio Equilibrio: ${nextConfig.priceLabel} (Mensual $${monthlyPriceClp} / Anual $${annualPriceClp}) · Presupuesto Personal: $${personalBudgetPriceClp} · Excel: ${nextConfig.excelActive !== false ? nextConfig.excelPriceLabel : 'Oculto'} · Testimonios: ${cleanTestimonials.length}`,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'appConfig/public');
@@ -2643,6 +2873,97 @@ export async function createMercadoPagoRecurringCheckout(params: {
   }
 }
 
+export async function createPersonalBudgetRecurringCheckout(params: {
+  profile: UserProfile;
+  appConfig: AppConfig;
+  backUrl?: string;
+}): Promise<{
+  ok: boolean;
+  mode: 'preapproval' | 'manual_fallback';
+  checkoutUrl: string;
+  preapprovalId?: string;
+  message: string;
+}> {
+  const fallbackUrl = (params.appConfig.personalBudgetSubscriptionUrl || '').trim();
+  const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+
+  const res = await fetch('/api/payments/mercadopago-subscription', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
+    body: JSON.stringify({
+      uid: params.profile.uid,
+      email: params.profile.email,
+      productCode: 'personal_budget',
+      fallbackUrl,
+      backUrl: params.backUrl,
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    mode?: 'preapproval' | 'manual_fallback';
+    initPoint?: string;
+    fallbackUrl?: string;
+    preapprovalId?: string;
+    message?: string;
+    error?: string;
+  };
+
+  if (!res.ok || !data.ok) {
+    if (/^https?:\/\//i.test(fallbackUrl)) {
+      return {
+        ok: true,
+        mode: 'manual_fallback',
+        checkoutUrl: fallbackUrl,
+        message: 'Abriendo tu enlace de suscripción mensual de Mercado Pago.',
+      };
+    }
+    throw new Error(
+      data.error ||
+        'El administrador aún no ha configurado el link de suscripción de Mercado Pago para Presupuesto Personal.'
+    );
+  }
+
+  if (data.mode === 'preapproval' && data.initPoint) {
+    if (data.preapprovalId) {
+      try {
+        await updateDoc(doc(db, 'users', params.profile.uid), {
+          personalBudgetPreapprovalId: clampStr(data.preapprovalId, 120),
+          personalBudgetSubscriptionStatus: 'pending' as MpSubscriptionStatus,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignorar si falla actualización secundaria
+      }
+    }
+    return {
+      ok: true,
+      mode: 'preapproval',
+      checkoutUrl: data.initPoint,
+      preapprovalId: data.preapprovalId,
+      message:
+        data.message ||
+        'Redirigiendo a Mercado Pago para autorizar tu suscripción mensual ($990 CLP/mes).',
+    };
+  }
+
+  const resolvedUrl = data.fallbackUrl || fallbackUrl;
+  if (!/^https?:\/\//i.test(resolvedUrl)) {
+    throw new Error(
+      'El administrador aún no ha configurado el link de suscripción de Mercado Pago para Presupuesto Personal.'
+    );
+  }
+
+  return {
+    ok: true,
+    mode: 'manual_fallback',
+    checkoutUrl: resolvedUrl,
+    message: data.message || 'Redirigiendo al enlace de suscripción en Mercado Pago.',
+  };
+}
+
 export async function verifyMercadoPagoSubscription(params: {
   preapprovalId: string;
   profile: UserProfile;
@@ -2796,6 +3117,7 @@ export async function createExcelCheckoutOrder(params: {
   email: string;
   emailConfirm: string;
   termsAccepted: boolean;
+  couponCode?: string;
 }): Promise<{
   ok: boolean;
   orderId?: string;
@@ -2807,7 +3129,13 @@ export async function createExcelCheckoutOrder(params: {
   const res = await fetch('/api/excel/create-order', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      name: params.name,
+      email: params.email,
+      emailConfirm: params.emailConfirm,
+      termsAccepted: params.termsAccepted,
+      ...(params.couponCode ? { couponCode: normalizeCouponCode(params.couponCode) } : {}),
+    }),
   });
   const data = (await res.json()) as {
     ok?: boolean;
@@ -3168,6 +3496,328 @@ export async function fetchAdminTrafficStats(): Promise<AdminTrafficStats> {
     generatedAt: typeof data.generatedAt === 'string' ? data.generatedAt : new Date().toISOString(),
   };
 }
+
+/* ============================================================================
+ * CUPONES DE DESCUENTO (50% Y 15%) Y CARRITO DE COMPRA UNIFICADO
+ * ============================================================================ */
+
+export function subscribeDiscountCouponsAdmin(
+  onUpdate: (coupons: DiscountCoupon[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(collection(db, 'discountCoupons'), orderBy('createdAt', 'desc'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => ({
+          ...(d.data() as DiscountCoupon),
+          code: d.id,
+        }))
+      );
+    },
+    (err) => {
+      console.warn('No se pudieron cargar cupones:', err);
+      onError?.(err);
+      onUpdate([]);
+    }
+  );
+}
+
+export async function adminCreateDiscountCoupon(
+  admin: UserProfile,
+  params: {
+    code: string;
+    discountPercent: DiscountPercent;
+    note?: string;
+  }
+): Promise<DiscountCoupon> {
+  const cleanCode = normalizeCouponCode(params.code);
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode)) {
+    throw new Error(
+      'El código debe tener entre 3 y 32 caracteres (solo letras, números, guión o guión bajo).'
+    );
+  }
+  if (!isAllowedCouponDiscount(params.discountPercent)) {
+    throw new Error('Solo se permiten cupones de 50% o 15% de descuento.');
+  }
+
+  const ref = doc(db, 'discountCoupons', cleanCode);
+  const path = `discountCoupons/${cleanCode}`;
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      throw new Error(`Ya existe un cupón con el código ${cleanCode}.`);
+    }
+
+    const couponPayload: DiscountCoupon = {
+      code: cleanCode,
+      discountPercent: params.discountPercent,
+      active: true,
+      note: params.note ? clampStr(params.note, 200) : undefined,
+      usageCount: 0,
+      createdByUid: admin.uid,
+      createdByEmail: admin.email,
+    };
+
+    await setDoc(ref, {
+      ...JSON.parse(JSON.stringify(couponPayload)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await logAdminAction({
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: `Crear cupón ${params.discountPercent}%`,
+      target: cleanCode,
+      details: `Cupón ${cleanCode} (${params.discountPercent}% dcto) creado y activado.`,
+    });
+
+    return couponPayload;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Ya existe un cupón')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminToggleDiscountCoupon(
+  admin: UserProfile,
+  code: string,
+  active: boolean
+): Promise<void> {
+  const cleanCode = normalizeCouponCode(code);
+  const path = `discountCoupons/${cleanCode}`;
+  try {
+    await updateDoc(doc(db, 'discountCoupons', cleanCode), {
+      active: Boolean(active),
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction({
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: active ? 'Activar cupón de descuento' : 'Desactivar cupón de descuento',
+      target: cleanCode,
+      details: `Estado cambiado a ${active ? 'Activo' : 'Inactivo'}.`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeleteDiscountCoupon(
+  admin: UserProfile,
+  code: string
+): Promise<void> {
+  const cleanCode = normalizeCouponCode(code);
+  const path = `discountCoupons/${cleanCode}`;
+  try {
+    await deleteDoc(doc(db, 'discountCoupons', cleanCode));
+    await logAdminAction({
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: 'Eliminar cupón de descuento',
+      target: cleanCode,
+      details: `Cupón ${cleanCode} eliminado por administrador.`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function validateDiscountCoupon(rawCode: string): Promise<{
+  valid: boolean;
+  coupon?: { code: string; discountPercent: DiscountPercent; note?: string };
+  message?: string;
+}> {
+  const cleanCode = normalizeCouponCode(rawCode);
+  if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode)) {
+    return {
+      valid: false,
+      message: 'Ingresa un código de cupón válido (mínimo 3 caracteres alfanuméricos).',
+    };
+  }
+
+  try {
+    const res = await fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: cleanCode }),
+    });
+    if (res.ok) {
+      return (await res.json()) as {
+        valid: boolean;
+        coupon?: { code: string; discountPercent: DiscountPercent; note?: string };
+        message?: string;
+      };
+    }
+  } catch {
+    // Continuar al fallback directo contra Firestore si la ruta API falla
+  }
+
+  try {
+    const snap = await getDoc(doc(db, 'discountCoupons', cleanCode));
+    if (!snap.exists()) {
+      return { valid: false, message: 'Ese cupón no existe o está desactivado.' };
+    }
+    const data = snap.data() as DiscountCoupon;
+    if (data.active !== true || !isAllowedCouponDiscount(data.discountPercent)) {
+      return { valid: false, message: 'Este cupón no se encuentra activo en este momento.' };
+    }
+    return {
+      valid: true,
+      coupon: {
+        code: cleanCode,
+        discountPercent: data.discountPercent,
+        note: data.note,
+      },
+    };
+  } catch {
+    return { valid: false, message: 'Cupón inválido o desactivado en este momento.' };
+  }
+}
+
+export async function createCartCheckoutSession(params: {
+  items: CartItemId[];
+  couponCode?: string;
+  billingDay?: BillingDay;
+  buyerName?: string;
+  buyerEmail?: string;
+  buyerEmailConfirm?: string;
+  termsAccepted?: boolean;
+}): Promise<{
+  ok: boolean;
+  orderId: string;
+  checkoutUrl: string;
+  mode: 'preference' | 'static_fallback';
+  subtotalCLP: number;
+  discountCLP: number;
+  totalCLP: number;
+  appliedCoupon?: { code: string; discountPercent: DiscountPercent; note?: string };
+  message: string;
+}> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Ignorar si falla token puntual
+    }
+  }
+
+  const res = await fetch('/api/cart/checkout', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      items: params.items,
+      ...(params.couponCode ? { couponCode: normalizeCouponCode(params.couponCode) } : {}),
+      ...(params.billingDay ? { billingDay: params.billingDay } : {}),
+      ...(params.buyerName ? { buyerName: params.buyerName } : {}),
+      ...(params.buyerEmail ? { buyerEmail: params.buyerEmail } : {}),
+      ...(params.buyerEmailConfirm ? { buyerEmailConfirm: params.buyerEmailConfirm } : {}),
+      termsAccepted: Boolean(params.termsAccepted),
+    }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    orderId?: string;
+    checkoutUrl?: string;
+    mode?: 'preference' | 'static_fallback';
+    subtotalCLP?: number;
+    discountCLP?: number;
+    totalCLP?: number;
+    appliedCoupon?: { code: string; discountPercent: DiscountPercent; note?: string };
+    message?: string;
+    error?: string;
+  };
+
+  if (!res.ok || !data.ok || !data.checkoutUrl || !data.orderId) {
+    throw new Error(
+      data.error || data.message || 'No pudimos preparar el pago de tu carrito en este momento.'
+    );
+  }
+
+  return {
+    ok: true,
+    orderId: data.orderId,
+    checkoutUrl: data.checkoutUrl,
+    mode: data.mode || 'preference',
+    subtotalCLP: data.subtotalCLP ?? 0,
+    discountCLP: data.discountCLP ?? 0,
+    totalCLP: data.totalCLP ?? 0,
+    appliedCoupon: data.appliedCoupon,
+    message: data.message || 'Redirigiendo a Mercado Pago...',
+  };
+}
+
+export async function verifyCartPaymentReturn(params: {
+  orderId: string;
+  paymentId?: string;
+}): Promise<{
+  ok: boolean;
+  status?: string;
+  hasEquilibrio?: boolean;
+  hasExcel?: boolean;
+  hasPersonalBudget?: boolean;
+  equilibrioActivated?: boolean;
+  excelDelivered?: boolean;
+  personalBudgetActivated?: boolean;
+  nextPaymentDueAt?: string;
+  personalBudgetNextDueAt?: string;
+  licenseId?: string;
+  message: string;
+}> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Continuar sin token para verificación de órdenes solo-Excel
+    }
+  }
+
+  const res = await fetch('/api/cart/verify-payment', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    status?: string;
+    hasEquilibrio?: boolean;
+    hasExcel?: boolean;
+    hasPersonalBudget?: boolean;
+    equilibrioActivated?: boolean;
+    excelDelivered?: boolean;
+    personalBudgetActivated?: boolean;
+    nextPaymentDueAt?: string;
+    personalBudgetNextDueAt?: string;
+    licenseId?: string;
+    message?: string;
+  };
+  return {
+    ok: Boolean(res.ok && data.ok),
+    status: data.status,
+    hasEquilibrio: data.hasEquilibrio,
+    hasExcel: data.hasExcel,
+    hasPersonalBudget: data.hasPersonalBudget,
+    equilibrioActivated: data.equilibrioActivated,
+    excelDelivered: data.excelDelivered,
+    personalBudgetActivated: data.personalBudgetActivated,
+    nextPaymentDueAt: data.nextPaymentDueAt,
+    personalBudgetNextDueAt: data.personalBudgetNextDueAt,
+    licenseId: data.licenseId,
+    message:
+      data.message ||
+      'Estamos confirmando tu compra del carrito con Mercado Pago.',
+  };
+}
+
 
 
 

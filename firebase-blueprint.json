@@ -32,6 +32,9 @@
         "excelPriceAmount": { "type": "number" },
         "excelPaymentUrl": { "type": "string", "maxLength": 500 },
         "excelActive": { "type": "boolean" },
+        "personalBudgetPriceClp": { "type": "number" },
+        "personalBudgetPriceLabel": { "type": "string", "maxLength": 60 },
+        "personalBudgetSubscriptionUrl": { "type": "string", "maxLength": 500 },
         "landingContent": {
           "type": "object",
           "description": "Textos editables de cada sección de la landing pública de Growy."
@@ -97,6 +100,11 @@
         "mpPreapprovalId": { "type": "string", "maxLength": 120 },
         "mpSubscriptionStatus": { "type": "string", "enum": ["none", "pending", "authorized", "paused", "cancelled"] },
         "autoRenewEnabled": { "type": "boolean" },
+        "personalBudgetAccessStatus": { "type": "string", "enum": ["pending", "active", "revoked"] },
+        "personalBudgetNextPaymentDueAt": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "personalBudgetLastPaymentAt": { "type": "string", "maxLength": 40 },
+        "personalBudgetPreapprovalId": { "type": "string", "maxLength": 120 },
+        "personalBudgetSubscriptionStatus": { "type": "string", "enum": ["none", "pending", "authorized", "paused", "cancelled"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -328,6 +336,8 @@
           "enum": ["pendiente", "pagada", "entregada", "error_envio", "anulada"]
         },
         "amountCLP": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "discountPercent": { "type": "number", "enum": [15, 50] },
         "paymentReference": { "type": "string", "maxLength": 160 },
         "licenseId": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^GROWY-[A-Z0-9]{8}$" },
         "termsAcceptedAt": { "type": "string", "maxLength": 40 },
@@ -348,10 +358,12 @@
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "minLength": 5, "maxLength": 160 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "productCode": { "type": "string", "enum": ["equilibrio"] },
+        "productCode": { "type": "string", "enum": ["equilibrio", "personal_budget"] },
         "planType": { "type": "string", "enum": ["monthly", "annual"] },
         "billingDay": { "type": "number", "enum": [5, 15, 30] },
         "amountCLP": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "discountPercent": { "type": "number", "enum": [15, 50] },
         "status": {
           "type": "string",
           "enum": ["pendiente", "pagada", "rechazada", "reembolsada", "error"]
@@ -383,7 +395,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "mpPaymentId": { "type": "string", "maxLength": 100 },
-        "productCode": { "type": "string", "enum": ["equilibrio", "excel_lite"] },
+        "productCode": { "type": "string", "enum": ["equilibrio", "excel_lite", "cart", "personal_budget"] },
         "planType": { "type": "string", "enum": ["monthly", "annual"] },
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 160 },
@@ -408,6 +420,58 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["day", "views", "updatedAt"]
+    },
+    "DiscountCoupon": {
+      "title": "DiscountCoupon",
+      "description": "Cupón de descuento de 15% o 50% administrado desde el panel de administrador (activar/desactivar).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountPercent": { "type": "number", "enum": [15, 50] },
+        "active": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 200 },
+        "usageCount": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountPercent", "active", "usageCount", "createdByUid", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "CartOrder": {
+      "title": "CartOrder",
+      "description": "Orden unificada del carrito de compra (Equilibrio y/o Equilibrio Lite Excel) con descuento opcional de cupón.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "items": { "type": "array" },
+        "hasEquilibrio": { "type": "boolean" },
+        "hasExcel": { "type": "boolean" },
+        "hasPersonalBudget": { "type": "boolean" },
+        "equilibrioPlanType": { "type": "string", "enum": ["monthly", "annual"] },
+        "billingDay": { "type": "number", "enum": [5, 15, 30] },
+        "uid": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "buyerEmail": { "type": "string", "maxLength": 160 },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "discountPercent": { "type": "number", "enum": [15, 50] },
+        "subtotalCLP": { "type": "number" },
+        "discountCLP": { "type": "number" },
+        "totalCLP": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "pagada", "parcial", "rechazada", "reembolsada", "error"]
+        },
+        "mpPaymentId": { "type": "string", "maxLength": 100 },
+        "equilibrioOrderId": { "type": "string", "maxLength": 128 },
+        "excelOrderId": { "type": "string", "maxLength": 128 },
+        "licenseId": { "type": "string", "maxLength": 32 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "items", "hasEquilibrio", "hasExcel", "subtotalCLP", "discountCLP", "totalCLP", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -474,6 +538,14 @@
     "/siteDailyStats/{dayId}": {
       "schema": { "$ref": "#/entities/SiteDailyStat" },
       "description": "Conteo diario agregado de visitas de la aplicación (lectura exclusiva de administrador)."
+    },
+    "/discountCoupons/{couponCode}": {
+      "schema": { "$ref": "#/entities/DiscountCoupon" },
+      "description": "Cupones de descuento (50% o 15%) activables y desactivables desde el administrador."
+    },
+    "/cartOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/CartOrder" },
+      "description": "Órdenes unificadas del carrito de compra procesadas desde servidor."
     }
   }
 }

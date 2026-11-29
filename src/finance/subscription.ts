@@ -1,12 +1,18 @@
 import type {
   BillingDay,
+  DiscountPercent,
   PaymentNotificationPayload,
   PlanType,
   UserProfile,
 } from '../types/finance';
 
+export const MAX_BUSINESSES_PER_ACCOUNT = 2;
+export const ALLOWED_COUPON_DISCOUNTS: readonly DiscountPercent[] = [50, 15] as const;
+
 export const MONTHLY_PRICE_CLP = 5990;
 export const MONTHLY_PRICE_LABEL = '$5.990 / mes';
+export const PERSONAL_BUDGET_PRICE_CLP = 990;
+export const PERSONAL_BUDGET_PRICE_LABEL = '$990 / mes';
 export const ANNUAL_PRICE_CLP = 49990;
 export const ANNUAL_NORMAL_PRICE_CLP = 71880;
 export const ANNUAL_EQUIV_MONTHLY_CLP = 4166;
@@ -265,6 +271,131 @@ export function getSubscriptionStatus(
 }
 
 /**
+ * Calcula la próxima fecha de vencimiento mensual (+1 mes calendario)
+ * para la suscripción de Presupuesto Personal ($990 CLP / mes).
+ */
+export function computePersonalBudgetNextDueDate(
+  currentDueISO?: string | null,
+  referenceDate: Date = new Date()
+): string {
+  const todayISO = toISODateLocal(referenceDate);
+  let baseDate = referenceDate;
+  if (currentDueISO) {
+    const parsed = parseISODateLocal(currentDueISO);
+    if (parsed && diffCalendarDays(todayISO, currentDueISO) > 0) {
+      baseDate = parsed;
+    }
+  }
+  const nextYm = addMonthsToYearMonth(baseDate.getFullYear(), baseDate.getMonth() + 1, 1);
+  const clampedDay = Math.min(baseDate.getDate(), getDaysInMonth(nextYm.year, nextYm.month));
+  return `${nextYm.year}-${pad2(nextYm.month)}-${pad2(clampedDay)}`;
+}
+
+export interface PersonalBudgetStatusInfo {
+  isExemptAdmin: boolean;
+  isComplimentary: boolean;
+  hasAccess: boolean;
+  isExpired: boolean;
+  nextDueISO: string | null;
+  daysUntilDue: number | null;
+}
+
+export function getPersonalBudgetAccessStatus(
+  profile: UserProfile | null,
+  now: Date = new Date()
+): PersonalBudgetStatusInfo {
+  if (!profile) {
+    return {
+      isExemptAdmin: false,
+      isComplimentary: false,
+      hasAccess: false,
+      isExpired: false,
+      nextDueISO: null,
+      daysUntilDue: null,
+    };
+  }
+
+  const isExemptAdmin = profile.role === 'admin';
+  const isComplimentary = !isExemptAdmin && isComplimentaryClientEmail(profile.email);
+
+  if (isExemptAdmin || isComplimentary) {
+    return {
+      isExemptAdmin,
+      isComplimentary,
+      hasAccess: true,
+      isExpired: false,
+      nextDueISO: profile.personalBudgetNextPaymentDueAt ?? null,
+      daysUntilDue: null,
+    };
+  }
+
+  const nextDueISO = profile.personalBudgetNextPaymentDueAt ?? null;
+  const isMarkedActive = profile.personalBudgetAccessStatus === 'active';
+
+  if (!isMarkedActive) {
+    return {
+      isExemptAdmin: false,
+      isComplimentary: false,
+      hasAccess: false,
+      isExpired: false,
+      nextDueISO,
+      daysUntilDue: null,
+    };
+  }
+
+  if (!nextDueISO) {
+    return {
+      isExemptAdmin: false,
+      isComplimentary: false,
+      hasAccess: true,
+      isExpired: false,
+      nextDueISO: null,
+      daysUntilDue: null,
+    };
+  }
+
+  const todayISO = toISODateLocal(now);
+  const daysUntilDue = diffCalendarDays(todayISO, nextDueISO);
+  const isExpired = daysUntilDue <= 0;
+
+  return {
+    isExemptAdmin: false,
+    isComplimentary: false,
+    hasAccess: !isExpired,
+    isExpired,
+    nextDueISO,
+    daysUntilDue,
+  };
+}
+
+export function getPersonalBudgetPricing(config?: {
+  personalBudgetPriceClp?: number;
+  personalBudgetPriceLabel?: string;
+  personalBudgetSubscriptionUrl?: string;
+}): {
+  priceClp: number;
+  priceLabel: string;
+  subscriptionUrl: string;
+} {
+  const rawPrice = Number(config?.personalBudgetPriceClp);
+  const priceClp =
+    Number.isFinite(rawPrice) && rawPrice >= 100
+      ? Math.round(rawPrice)
+      : PERSONAL_BUDGET_PRICE_CLP;
+  const customLabel =
+    typeof config?.personalBudgetPriceLabel === 'string'
+      ? config.personalBudgetPriceLabel.trim()
+      : '';
+  const priceLabel = customLabel || `${formatCLPAmount(priceClp)} / mes`;
+  const rawUrl =
+    typeof config?.personalBudgetSubscriptionUrl === 'string'
+      ? config.personalBudgetSubscriptionUrl.trim()
+      : '';
+  const subscriptionUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  return { priceClp, priceLabel, subscriptionUrl };
+}
+
+/**
  * Construye el payload de notificación push antes de que la cuenta quede bloqueada
  * (o al vencerse) respetando exención de admin y cliente de prueba sin cobro.
  */
@@ -343,6 +474,47 @@ export function formatCLPAmount(amount: number): string {
   return `$${safe.toLocaleString('es-CL')}`;
 }
 
+export const formatClp = formatCLPAmount;
+
+export function normalizeCouponCode(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
+export function isAllowedCouponDiscount(value: unknown): value is DiscountPercent {
+  return value === 15 || value === 50;
+}
+
+export function calculateDiscountedClp(
+  baseAmountClp: number,
+  discountPercent?: number | null
+): {
+  subtotalClp: number;
+  discountClp: number;
+  finalClp: number;
+  appliedDiscountPercent: DiscountPercent | 0;
+} {
+  const subtotalClp = Math.max(0, Math.round(Number(baseAmountClp) || 0));
+  if (!isAllowedCouponDiscount(discountPercent) || subtotalClp <= 0) {
+    return {
+      subtotalClp,
+      discountClp: 0,
+      finalClp: subtotalClp,
+      appliedDiscountPercent: 0,
+    };
+  }
+  const finalClp = Math.max(100, Math.round((subtotalClp * (100 - discountPercent)) / 100));
+  return {
+    subtotalClp,
+    discountClp: Math.max(0, subtotalClp - finalClp),
+    finalClp,
+    appliedDiscountPercent: discountPercent,
+  };
+}
+
 export function buildReceiptNumber(transactionId: string, paidAtISO: string): string {
   const year = /^\d{4}/.test(paidAtISO) ? paidAtISO.slice(0, 4) : String(new Date().getFullYear());
   const cleanSuffix = transactionId
@@ -352,4 +524,3 @@ export function buildReceiptNumber(transactionId: string, paidAtISO: string): st
     .padStart(4, '0');
   return `GRW-${year}-${cleanSuffix}`;
 }
-

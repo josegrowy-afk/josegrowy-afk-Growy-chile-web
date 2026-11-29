@@ -247,6 +247,7 @@ export type ViewTab =
   | 'projections'
   | 'actuals'
   | 'catalog'
+  | 'personal-budget'
   | 'faq'
   | 'settings'
   | 'admin';
@@ -280,6 +281,11 @@ export interface UserProfile {
   mpPreapprovalId?: string;
   mpSubscriptionStatus?: MpSubscriptionStatus;
   autoRenewEnabled?: boolean;
+  personalBudgetAccessStatus?: AccessStatus;
+  personalBudgetNextPaymentDueAt?: string;
+  personalBudgetLastPaymentAt?: string;
+  personalBudgetPreapprovalId?: string;
+  personalBudgetSubscriptionStatus?: MpSubscriptionStatus;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -409,6 +415,9 @@ export interface AppConfig {
   excelPriceAmount?: number;
   excelPaymentUrl?: string;
   excelActive?: boolean;
+  personalBudgetPriceClp?: number;
+  personalBudgetPriceLabel?: string;
+  personalBudgetSubscriptionUrl?: string;
   landingContent?: Partial<LandingContentConfig>;
   updatedAt?: unknown;
 }
@@ -560,12 +569,69 @@ export type ExcelOrderStatus =
   | 'error_envio'
   | 'anulada';
 
+export type DiscountPercent = 15 | 50;
+
+export interface DiscountCoupon {
+  code: string;
+  discountPercent: DiscountPercent;
+  active: boolean;
+  note?: string;
+  usageCount: number;
+  createdByUid: string;
+  createdByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type CartItemId =
+  | 'equilibrio_monthly'
+  | 'equilibrio_annual'
+  | 'excel_lite'
+  | 'personal_budget';
+
+export type CartOrderStatus =
+  | 'pendiente'
+  | 'pagada'
+  | 'parcial'
+  | 'rechazada'
+  | 'reembolsada'
+  | 'error';
+
+export interface CartOrderRecord {
+  id: string;
+  items: CartItemId[];
+  hasEquilibrio: boolean;
+  hasExcel: boolean;
+  hasPersonalBudget?: boolean;
+  equilibrioPlanType?: PlanType;
+  billingDay?: BillingDay;
+  uid?: string;
+  buyerName?: string;
+  buyerEmail?: string;
+  couponCode?: string;
+  discountPercent?: DiscountPercent;
+  subtotalCLP: number;
+  discountCLP: number;
+  totalCLP: number;
+  status: CartOrderStatus;
+  mpPaymentId?: string;
+  equilibrioOrderId?: string;
+  excelOrderId?: string;
+  licenseId?: string;
+  paidAt?: string;
+  lastError?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface ExcelOrderRecord {
   id: string;
   name: string;
   email: string;
   status: ExcelOrderStatus;
   amountCLP: number;
+  couponCode?: string;
+  discountPercent?: DiscountPercent;
   paymentReference?: string;
   licenseId: string;
   termsAcceptedAt: string;
@@ -587,5 +653,4 @@ export interface AdminTrafficStats {
   persistenceMode: 'firestore' | 'memory';
   generatedAt: string;
 }
-
 

@@ -22,13 +22,17 @@ import {
   Compass,
   HelpCircle,
   LayoutDashboard,
+  Lock,
   LogOut,
   Megaphone,
   Moon,
   Package,
   Settings2,
   Shield,
+  ShieldCheck,
+  ShoppingBag,
   Sun,
+  Wallet,
   X,
 } from 'lucide-react';
 import { ActualsView, type ActualsSubTab } from './components/ActualsView';
@@ -45,10 +49,16 @@ import { LandingPage } from './components/LandingPage';
 import { OnboardingTourModal } from './components/OnboardingTourModal';
 import { PendingAccessView } from './components/PendingAccessView';
 import { ProblemReportPanel } from './components/ProblemReportPanel';
+import { ProductsCatalogPage } from './components/ProductsCatalogPage';
+import { type ExcelReturnStatus } from './components/EquilibrioLiteExcelSection';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { ProjectionsView, type ProjectionsSubTab } from './components/ProjectionsView';
 import { SimpleExplanationView } from './components/SimpleExplanationView';
+import { PersonalBudgetView } from './components/PersonalBudgetView';
+import { CartProvider, useCart } from './components/CartContext';
+import { CartDrawer, REOPEN_CART_AFTER_AUTH_KEY } from './components/CartDrawer';
 import { GROWY_EASE, GrowyMotionRoot, ViewTransition } from './components/MotionPrimitives';
+import type { GrowyProductId } from './data/productsCatalog';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BackdropBlobs,
@@ -72,7 +82,10 @@ import {
   computeAnnualDueDate,
   computeInitialNextDueDate,
   formatISODateSpanish,
+  getPersonalBudgetAccessStatus,
+  getPersonalBudgetPricing,
   getSubscriptionStatus,
+  MAX_BUSINESSES_PER_ACCOUNT,
   MONTHLY_PRICE_CLP,
   MONTHLY_PRICE_LABEL,
 } from './finance/subscription';
@@ -82,6 +95,8 @@ import {
   DEFAULT_APP_CONFIG,
   DEFAULT_FAQS,
   createEquilibrioCheckoutSession,
+  createPersonalBudgetCheckoutSession,
+  createPersonalBudgetRecurringCheckout,
   deleteUserBusiness,
   ensureUserProfile,
   getSiteAnalyticsSessionId,
@@ -99,6 +114,7 @@ import {
   subscribeUserPaymentHistory,
   subscribeUserProfile,
   trackFunnelStepOncePerSession,
+  verifyCartPaymentReturn,
   verifyMercadoPagoPayment,
   verifyMercadoPagoSubscription,
 } from './firebase/services';
@@ -124,6 +140,20 @@ const LazyDesignSystemShowcase = import.meta.env.DEV
   : null;
 
 export default function App() {
+  return (
+    <CartProvider>
+      <AppContent />
+    </CartProvider>
+  );
+}
+
+function AppContent() {
+  const { addItem, clearCart, openCart } = useCart();
+  const [drawerLegalModal, setDrawerLegalModal] = useState<'privacy' | 'excel_license' | null>(
+    null
+  );
+  const [checkedCartOrderId, setCheckedCartOrderId] = useState<string | null>(null);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return localStorage.getItem('luna_theme') === 'dark' ? 'dark' : 'light';
@@ -161,6 +191,24 @@ export default function App() {
   const [actualsSubTab, setActualsSubTab] = useState<ActualsSubTab>('cash');
   const [catalogSubTab, setCatalogSubTab] = useState<CatalogSubTab>('catalog');
   const [showLandingExplicit, setShowLandingExplicit] = useState(false);
+  const [showProductsPage, setShowProductsPage] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('vista') === 'productos';
+    } catch {
+      return false;
+    }
+  });
+  const [focusProductId, setFocusProductId] = useState<GrowyProductId | null>(null);
+  const [landingSectionHash, setLandingSectionHash] = useState<string | null>(null);
+  const [catalogExcelReturnStatus, setCatalogExcelReturnStatus] =
+    useState<ExcelReturnStatus | null>(null);
+  const [showPersonalBudgetPublic, setShowPersonalBudgetPublic] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('producto') === 'presupuesto-personal';
+    } catch {
+      return false;
+    }
+  });
   const [designSystemMode, setDesignSystemMode] = useState<boolean>(() => {
     if (!import.meta.env.DEV) return false;
     try {
@@ -174,6 +222,8 @@ export default function App() {
   const [checkedMpPaymentId, setCheckedMpPaymentId] = useState<string | null>(null);
   const [checkedMpPreapprovalId, setCheckedMpPreapprovalId] = useState<string | null>(null);
   const [checkoutLoadingPlan, setCheckoutLoadingPlan] = useState<PlanType | null>(null);
+  const [pbCheckoutLoading, setPbCheckoutLoading] = useState(false);
+  const [pbCheckoutError, setPbCheckoutError] = useState<string | null>(null);
   const [showProblemModal, setShowProblemModal] = useState(false);
   const [showOnboardingTour, setShowOnboardingTour] = useState(false);
   const [billingDayPick, setBillingDayPick] = useState<BillingDay | null>(null);
@@ -183,6 +233,7 @@ export default function App() {
   const handledDraftRef = useRef(false);
 
   const planSummary = useMemo(() => calculatePlanComparisonFromConfig(appConfig), [appConfig]);
+  const pbPricing = useMemo(() => getPersonalBudgetPricing(appConfig), [appConfig]);
 
   const userInitials = useMemo(() => {
     const raw = (profile?.displayName || profile?.email || 'GR').trim();
@@ -211,6 +262,7 @@ export default function App() {
   };
 
   const subStatus = getSubscriptionStatus(profile);
+  const pbStatus = getPersonalBudgetAccessStatus(profile);
   const pushNotifications = usePushNotifications(profile);
   const isFormalActive = Boolean(
     ((import.meta.env.DEV && designSystemMode) ||
@@ -354,16 +406,68 @@ export default function App() {
     };
   }, [authUid]);
 
+  // Reabrir el carrito automáticamente si el usuario inició sesión desde el carrito
+  useEffect(() => {
+    if (!authUid) return;
+    try {
+      if (sessionStorage.getItem(REOPEN_CART_AFTER_AUTH_KEY) === '1') {
+        sessionStorage.removeItem(REOPEN_CART_AFTER_AUTH_KEY);
+        openCart();
+      }
+    } catch {
+      // Ignorar
+    }
+  }, [authUid, openCart]);
+
+  // Verificación automática al volver de Mercado Pago por compra unificada desde Carrito (?cart_order=...)
+  useEffect(() => {
+    if (!authUid || !profile) return;
+    const params = new URLSearchParams(window.location.search);
+    const cartOrderId = params.get('cart_order');
+    if (!cartOrderId || checkedCartOrderId === cartOrderId) return;
+
+    setCheckedCartOrderId(cartOrderId);
+    const mpId = params.get('payment_id') || params.get('collection_id') || undefined;
+
+    verifyCartPaymentReturn({ orderId: cartOrderId, paymentId: mpId })
+      .then((res) => {
+        if (res.ok) {
+          clearCart();
+          if (res.personalBudgetActivated) {
+            if (profile.accessStatus === 'active' || profile.role === 'admin') {
+              setActiveTab('personal-budget');
+            } else {
+              setShowPersonalBudgetPublic(true);
+            }
+          }
+        }
+        setMpVerificationNotice(res.message);
+      })
+      .catch(() => {
+        setMpVerificationNotice(
+          'No pudimos verificar tu compra del carrito en este segundo. Si ya pagaste, espera unos segundos o escríbenos.'
+        );
+      })
+      .finally(() => {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname + window.location.hash
+        );
+      });
+  }, [authUid, profile?.uid, profile?.accessStatus, profile?.role, checkedCartOrderId, clearCart]);
+
   // Verificación automática al volver de Mercado Pago (Checkout Pro o link directo)
   useEffect(() => {
     if (!authUid || !profile) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.has('excel_order')) return;
+    if (params.has('excel_order') || params.has('cart_order')) return;
     const mpId = params.get('payment_id') || params.get('collection_id') || undefined;
     const equilibrioOrder = params.get('equilibrio_order') || undefined;
+    const personalBudgetOrder = params.get('personal_budget_order') || undefined;
     const mpReturn = params.get('mp_return') || undefined;
     const mpStatus = params.get('status') || params.get('collection_status') || undefined;
-    const verificationKey = mpId || equilibrioOrder;
+    const verificationKey = mpId || equilibrioOrder || personalBudgetOrder;
     if (!verificationKey || checkedMpPaymentId === verificationKey) return;
 
     setCheckedMpPaymentId(verificationKey);
@@ -384,13 +488,24 @@ export default function App() {
 
     verifyMercadoPagoPayment({
       paymentId: mpId,
-      orderId: equilibrioOrder,
+      orderId: equilibrioOrder || personalBudgetOrder,
       uid: profile.uid,
       email: profile.email,
       planType: profile.planType,
       billingDay: profile.billingDay,
     }).then(async (res) => {
-      if (res.verified && !res.activated && profile.accessStatus === 'active') {
+      if (res.activated && res.productCode === 'personal_budget') {
+        if (profile.accessStatus === 'active' || profile.role === 'admin') {
+          setActiveTab('personal-budget');
+        } else {
+          setShowPersonalBudgetPublic(true);
+        }
+      } else if (
+        res.verified &&
+        !res.activated &&
+        res.productCode !== 'personal_budget' &&
+        profile.accessStatus === 'active'
+      ) {
         const resolvedPlan = res.planType === 'annual' || profile.planType === 'annual' ? 'annual' : 'monthly';
         const periodEnd =
           res.nextPaymentDueAt ||
@@ -418,7 +533,7 @@ export default function App() {
       setMpVerificationNotice(res.message);
       window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
     });
-  }, [authUid, profile?.uid, profile?.email, profile?.displayName, profile?.planType, profile?.billingDay, profile?.nextPaymentDueAt, profile?.accessStatus, checkedMpPaymentId]);
+  }, [authUid, profile?.uid, profile?.email, profile?.displayName, profile?.planType, profile?.billingDay, profile?.nextPaymentDueAt, profile?.accessStatus, profile?.role, checkedMpPaymentId]);
 
   // 3.7 Verificación al volver de Mercado Pago Suscripción Automática (?preapproval_id=...)
   useEffect(() => {
@@ -524,6 +639,27 @@ export default function App() {
     };
 
     clearPublicBreakEvenDraft();
+    if (businesses.length >= MAX_BUSINESSES_PER_ACCOUNT) {
+      const demoToReplace = [...businesses].reverse().find((b) => b.isDemo);
+      if (!demoToReplace) {
+        setDraftCarryNotice(
+          `Ya tienes el máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas en tu cuenta Equilibrio. Elimina una desde Configuración si deseas guardar este cálculo.`
+        );
+        return;
+      }
+      setBusinesses((prev) => [...prev.filter((b) => b.id !== demoToReplace.id), draftedBiz]);
+      setActiveBusinessId(draftedBiz.id);
+      setActiveTab('calculator');
+      setDraftCarryNotice(
+        'Cargamos los valores que probaste en la portada dentro de "Mi cálculo inicial (Calculadora)" reemplazando una empresa de ejemplo para respetar el máximo de 2 empresas.'
+      );
+      void trackFunnelStepOncePerSession('first_calculation', { source: 'app' });
+      void deleteUserBusiness(profile.uid, demoToReplace.id)
+        .then(() => saveUserBusiness(profile.uid, draftedBiz, true))
+        .catch(() => {});
+      return;
+    }
+
     setBusinesses((prev) => [...prev, draftedBiz]);
     setActiveBusinessId(draftedBiz.id);
     setActiveTab('calculator');
@@ -809,6 +945,225 @@ export default function App() {
     }
   };
 
+  const handleCheckoutPersonalBudget = async () => {
+    setPbCheckoutError(null);
+    if (!authUid || !profile) {
+      handleOpenAuthModal();
+      return;
+    }
+    setPbCheckoutLoading(true);
+    try {
+      // Si el administrador configuró un link directo de suscripción de Mercado Pago,
+      // createPersonalBudgetRecurringCheckout intenta débito automático o redirige al link configurado.
+      const res = (appConfig.personalBudgetSubscriptionUrl || '').trim()
+        ? await createPersonalBudgetRecurringCheckout({
+            profile,
+            appConfig,
+            backUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+          })
+        : await createPersonalBudgetCheckoutSession({
+            appConfig,
+          });
+      if (res.checkoutUrl && typeof window !== 'undefined') {
+        window.location.assign(res.checkoutUrl);
+      }
+    } catch (err) {
+      setPbCheckoutError(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos abrir la suscripción en Mercado Pago en este momento.'
+      );
+    } finally {
+      setPbCheckoutLoading(false);
+    }
+  };
+
+  const renderPersonalBudgetPaywall = (opts: {
+    backLabel: string;
+    onBack: () => void;
+  }) => (
+    <GlassCard radius="lg" className="p-6 sm:p-10 max-w-4xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+          <Wallet className="w-4 h-4 shrink-0" />
+          <span>
+            Producto 02 · {pbStatus.isExpired ? 'Suscripción vencida' : 'Suscripción mensual'}
+          </span>
+        </span>
+        <span className="px-3.5 py-1.5 rounded-full bg-[var(--sec-soft)] border border-[var(--sec-border)] font-mono tabular-nums text-xs font-extrabold text-[var(--sec-text)]">
+          {pbPricing.priceLabel}
+        </span>
+      </div>
+
+      <div className="space-y-2.5">
+        <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
+          <EditorialText text="Presupuesto Personal para *Creadores* de Grandes Ideas" />
+        </h2>
+        <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+          {pbStatus.isExpired
+            ? `Tu suscripción mensual venció el ${formatISODateSpanish(pbStatus.nextDueISO)}. Renueva para seguir ordenando tus ingresos, deudas y retiros sin mezclar la caja de tu pyme.`
+            : 'Ordena tus finanzas personales en CLP, separa tus cuentas de las de tu empresa y evita retiros improvisados desde la pyme.'}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          'Asistente inicial paso a paso que arma tu presupuesto CLP automáticamente.',
+          'Control de ingresos fijos/variables y alertas si excedes tu retiro desde la pyme.',
+          'Seguimiento de metas, ahorro, deudas por mayor tasa y cierre de mes en 15 minutos.',
+        ].map((item) => (
+          <div
+            key={item}
+            className="p-4 rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-start gap-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
+          >
+            <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0 mt-0.5" strokeWidth={2.5} />
+            <span>{item}</span>
+          </div>
+        ))}
+      </div>
+
+      {pbCheckoutError && (
+        <div className="p-3.5 rounded-[20px] bg-[var(--danger-soft)] border border-[var(--danger-border)] text-xs font-semibold text-[var(--danger-text)] flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{pbCheckoutError}</span>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
+        {authUid && profile ? (
+          <button
+            type="button"
+            disabled={pbCheckoutLoading}
+            onClick={() => void handleCheckoutPersonalBudget()}
+            style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+            className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer disabled:opacity-60 shadow-xs"
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>
+              {pbCheckoutLoading
+                ? 'Abriendo Mercado Pago...'
+                : `Suscribirme (${pbPricing.priceLabel}) en Mercado Pago`}
+            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleOpenAuthModal}
+            style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+            className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer shadow-xs"
+          >
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>Entrar para suscribirme ({pbPricing.priceLabel})</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            addItem('personal_budget');
+            openCart();
+          }}
+          className="min-h-[48px] px-5 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          <ShoppingBag className="w-4 h-4 shrink-0" />
+          <span>Agregar al carrito (usar cupón)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={opts.onBack}
+          className="min-h-[48px] px-5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs sm:text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+        >
+          {opts.backLabel}
+        </button>
+      </div>
+
+      <p className="text-[11px] text-[var(--text-secondary)]">
+        Suscripción mensual {pbPricing.priceLabel} vía Mercado Pago · Si pagaste recién y no ves tu acceso activo, escríbenos o repórtalo desde soporte para activarte de inmediato.
+      </p>
+    </GlassCard>
+  );
+
+  const cartOverlays = (
+    <>
+      <CartDrawer
+        config={appConfig}
+        isSignedIn={Boolean(authUid)}
+        profile={profile}
+        onRequestLoginForCart={handleOpenAuthModal}
+        onOpenLicenseTerms={() => setDrawerLegalModal('excel_license')}
+        onOpenPrivacy={() => setDrawerLegalModal('privacy')}
+      />
+      <AnimatePresence>
+        {drawerLegalModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: GROWY_EASE }}
+              className="w-full max-w-lg growy-solid rounded-[28px] p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-2xl font-extrabold">
+                  {drawerLegalModal === 'privacy'
+                    ? 'Aviso de privacidad'
+                    : 'Términos de licencia personal'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDrawerLegalModal(null)}
+                  aria-label="Cerrar ventana legal"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-[var(--bg-soft)] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {drawerLegalModal === 'privacy' ? (
+                <div className="text-sm text-[var(--text-secondary)] space-y-3 leading-relaxed">
+                  <p>
+                    Growy y su producto Equilibrio almacenan únicamente tu correo, nombre y los
+                    datos que registres voluntariamente dentro de tu cuenta sobre Google Cloud
+                    Firestore.
+                  </p>
+                  <p>
+                    Para quienes adquieren <strong>Equilibrio Lite Excel</strong>, guardamos
+                    únicamente tu nombre completo, correo electrónico, ID único de licencia, fecha
+                    de aceptación de términos y referencia de pago en Mercado Pago para emitir y
+                    entregar tu planilla por correo.
+                  </p>
+                </div>
+              ) : (
+                <div className="text-sm text-[var(--text-secondary)] space-y-3 leading-relaxed">
+                  <p>
+                    Al adquirir <strong>{appConfig.excelProductName || 'Equilibrio Lite Excel'}</strong>,
+                    GROWy te otorga una <strong>licencia personal, única e intransferible</strong>{' '}
+                    para usar la planilla en la gestión interna de tu propio negocio.
+                  </p>
+                  <p>
+                    Cada archivo entregado se personaliza con tu nombre completo y código único de
+                    licencia (<code className="font-mono">GROWY-XXXXXXXX</code>). No está permitido
+                    compartir públicamente, distribuir ni revender esta planilla.
+                  </p>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+
   // Vista de prueba interna (solo en entorno DEV con ?design-system=1)
   if (import.meta.env.DEV && designSystemMode && LazyDesignSystemShowcase) {
     return (
@@ -859,8 +1214,157 @@ export default function App() {
     );
   }
 
-  // 1. Landing pública de venta (sin login, o si eligió volver a ver la landing)
+  // 1. Landing pública de venta o acceso directo al nuevo producto Presupuesto Personal (datos en localStorage)
   if ((!authUid && !unverifiedUser) || showLandingExplicit) {
+    if (showPersonalBudgetPublic) {
+      return (
+        <GrowyMotionRoot>
+          <div className="relative min-h-screen flex flex-col overflow-x-clip">
+            <BackdropBlobs />
+            <FloatingNav
+              maxWidthClass="max-w-7xl"
+              items={[
+                {
+                  id: 'landing',
+                  label: 'Portada Growy',
+                  shortLabel: 'Portada',
+                  onClick: () => {
+                    setShowPersonalBudgetPublic(false);
+                    setShowProductsPage(false);
+                  },
+                },
+                {
+                  id: 'productos',
+                  label: 'Productos',
+                  shortLabel: 'Productos',
+                  active: true,
+                  icon: <Package className="w-4 h-4" />,
+                  onClick: () => {
+                    setShowPersonalBudgetPublic(false);
+                    setShowProductsPage(true);
+                  },
+                },
+              ]}
+              mobileItems={[
+                {
+                  id: 'landing',
+                  label: 'Portada',
+                  shortLabel: 'Portada',
+                  onClick: () => {
+                    setShowPersonalBudgetPublic(false);
+                    setShowProductsPage(false);
+                  },
+                },
+                {
+                  id: 'productos',
+                  label: 'Productos',
+                  shortLabel: 'Productos',
+                  active: true,
+                  icon: <Package className="w-4 h-4" />,
+                  onClick: () => {
+                    setShowPersonalBudgetPublic(false);
+                    setShowProductsPage(true);
+                  },
+                },
+              ]}
+              onLogoClick={() => {
+                setShowPersonalBudgetPublic(false);
+                setShowProductsPage(false);
+              }}
+              centerMobileLabel="Productos"
+              onCenterMobileClick={() => {
+                setShowPersonalBudgetPublic(false);
+                setShowProductsPage(true);
+              }}
+              isDark={theme === 'dark'}
+              onToggleTheme={handleToggleTheme}
+              primaryAction={{
+                label: authUid ? 'Ir a Equilibrio' : authLoading ? 'Conectando...' : 'Entrar',
+                onClick: authUid
+                  ? () => {
+                      setShowPersonalBudgetPublic(false);
+                      setShowLandingExplicit(false);
+                    }
+                  : handleOpenAuthModal,
+              }}
+            />
+            <main className="relative z-10 flex-1 pb-28 md:pb-12">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-8">
+                {authUid && pbStatus.hasAccess ? (
+                  <PersonalBudgetView
+                    isDark={theme === 'dark'}
+                    isAdmin={profile?.role === 'admin'}
+                    priceLabel={pbPricing.priceLabel}
+                    onGoToEquilibrio={() => {
+                      setShowPersonalBudgetPublic(false);
+                      if (authUid) setShowLandingExplicit(false);
+                    }}
+                    equilibrioLabel={authUid ? 'Ir a Equilibrio' : 'Volver a portada'}
+                  />
+                ) : (
+                  renderPersonalBudgetPaywall({
+                    backLabel: authUid ? 'Ir a Equilibrio' : 'Volver a portada',
+                    onBack: () => {
+                      setShowPersonalBudgetPublic(false);
+                      if (authUid) setShowLandingExplicit(false);
+                    },
+                  })
+                )}
+              </div>
+            </main>
+          </div>
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onGoogleSignIn={handleGoogleSignIn}
+            onEmailAuth={handleEmailAuth}
+            authLoading={authLoading}
+            externalError={authError}
+          />
+          {cartOverlays}
+          <OfflineIndicator />
+        </GrowyMotionRoot>
+      );
+    }
+
+    if (showProductsPage) {
+      return (
+        <GrowyMotionRoot>
+          <ProductsCatalogPage
+            config={appConfig}
+            isDark={theme === 'dark'}
+            isSignedIn={Boolean(authUid)}
+            authLoading={authLoading}
+            initialFocusProductId={focusProductId}
+            excelReturnStatus={catalogExcelReturnStatus}
+            onDismissReturnStatus={() => setCatalogExcelReturnStatus(null)}
+            onToggleTheme={handleToggleTheme}
+            onLoginClick={handleOpenAuthModal}
+            onGoHome={(sectionHash) => {
+              setLandingSectionHash(sectionHash ?? null);
+              setShowProductsPage(false);
+            }}
+            onCheckoutPlan={handleCheckoutEquilibrioPlan}
+            checkoutLoadingPlan={checkoutLoadingPlan}
+            onOpenPersonalBudget={() => {
+              setShowProductsPage(false);
+              setShowPersonalBudgetPublic(true);
+            }}
+          />
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onGoogleSignIn={handleGoogleSignIn}
+            onEmailAuth={handleEmailAuth}
+            authLoading={authLoading}
+            externalError={authError}
+          />
+          {cartOverlays}
+          <OfflineIndicator />
+        </GrowyMotionRoot>
+      );
+    }
+
     return (
       <GrowyMotionRoot>
         <LandingPage
@@ -872,8 +1376,12 @@ export default function App() {
           onLoginClick={handleOpenAuthModal}
           authLoading={authLoading}
           authError={authError}
-          onCheckoutPlan={handleCheckoutEquilibrioPlan}
-          checkoutLoadingPlan={checkoutLoadingPlan}
+          initialSectionHash={landingSectionHash}
+          onClearInitialSectionHash={() => setLandingSectionHash(null)}
+          onOpenProductsPage={(productId) => {
+            setFocusProductId(productId ?? null);
+            setShowProductsPage(true);
+          }}
         />
         <AuthModal
           open={authModalOpen}
@@ -883,6 +1391,7 @@ export default function App() {
           authLoading={authLoading}
           externalError={authError}
         />
+        {cartOverlays}
         <OfflineIndicator />
       </GrowyMotionRoot>
     );
@@ -916,8 +1425,39 @@ export default function App() {
     );
   }
 
-  // 2. Pantalla de acceso pendiente, vencido o suspendido (solo para usuarios autenticados)
-  if (profile.accessStatus !== 'active' || subStatus.isExpired) {
+  // 1C. Vista directa de Presupuesto Personal cuando Equilibrio está pendiente/vencido
+  if (showPersonalBudgetPublic) {
+    return (
+      <GrowyMotionRoot>
+        <div className="relative min-h-screen flex flex-col overflow-x-clip">
+          <BackdropBlobs />
+          <main className="relative z-10 flex-1 pb-16">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8">
+              {pbStatus.hasAccess ? (
+                <PersonalBudgetView
+                  isDark={theme === 'dark'}
+                  isAdmin={profile.role === 'admin'}
+                  priceLabel={pbPricing.priceLabel}
+                  onGoToEquilibrio={() => setShowPersonalBudgetPublic(false)}
+                  equilibrioLabel="Volver a mi cuenta"
+                />
+              ) : (
+                renderPersonalBudgetPaywall({
+                  backLabel: 'Volver a mi cuenta',
+                  onBack: () => setShowPersonalBudgetPublic(false),
+                })
+              )}
+            </div>
+          </main>
+        </div>
+        {cartOverlays}
+        <OfflineIndicator />
+      </GrowyMotionRoot>
+    );
+  }
+
+  // 2. Pantalla de acceso pendiente, vencido o suspendido (solo para usuarios autenticados no administradores)
+  if (!subStatus.isExemptAdmin && (profile.accessStatus !== 'active' || subStatus.isExpired)) {
     return (
       <GrowyMotionRoot>
         <PendingAccessView
@@ -926,7 +1466,9 @@ export default function App() {
           isExpired={subStatus.isExpired}
           mpVerificationNotice={mpVerificationNotice}
           onSignOut={handleSignOut}
+          onOpenPersonalBudget={() => setShowPersonalBudgetPublic(true)}
         />
+        {cartOverlays}
         <OfflineIndicator />
       </GrowyMotionRoot>
     );
@@ -1123,13 +1665,23 @@ export default function App() {
   };
 
   const handleCreateBusiness = async (name: string) => {
+    if (businesses.length >= MAX_BUSINESSES_PER_ACCOUNT) {
+      throw new Error(
+        `Tu plan Equilibrio permite administrar un máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios.`
+      );
+    }
     const fresh = { ...createEmptyBusiness(name), ownerUid: profile.uid };
-    setBusinesses((prev) => [...prev, fresh]);
-    setActiveBusinessId(fresh.id);
     await saveUserBusiness(profile.uid, fresh, true);
+    setBusinesses((prev) => (prev.some((b) => b.id === fresh.id) ? prev : [...prev, fresh]));
+    setActiveBusinessId(fresh.id);
   };
 
   const handleDuplicateBusiness = async () => {
+    if (businesses.length >= MAX_BUSINESSES_PER_ACCOUNT) {
+      throw new Error(
+        `Tu plan Equilibrio permite administrar un máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas o escenarios.`
+      );
+    }
     const copy: BusinessWorkspace = {
       ...JSON.parse(JSON.stringify(activeBusiness)),
       id: `biz-${Date.now()}`,
@@ -1138,9 +1690,9 @@ export default function App() {
       isDemo: false,
       updatedAt: new Date().toISOString(),
     };
-    setBusinesses((prev) => [...prev, copy]);
-    setActiveBusinessId(copy.id);
     await saveUserBusiness(profile.uid, copy, true);
+    setBusinesses((prev) => (prev.some((b) => b.id === copy.id) ? prev : [...prev, copy]));
+    setActiveBusinessId(copy.id);
   };
 
   const handleDeleteBusiness = async (id: string) => {
@@ -1165,6 +1717,9 @@ export default function App() {
   };
 
   const handleRestoreDemoData = async () => {
+    for (const old of businesses) {
+      await deleteUserBusiness(profile.uid, old.id);
+    }
     const demos = await seedDemoBusinessesForUser(profile.uid);
     setBusinesses(demos);
     setActiveBusinessId(demos[0].id);
@@ -1172,10 +1727,26 @@ export default function App() {
   };
 
   const handleImportState = async (imported: AppStorageState) => {
+    if (imported.businesses.length > MAX_BUSINESSES_PER_ACCOUNT) {
+      throw new Error(
+        `El respaldo contiene ${imported.businesses.length} negocios, pero el plan Equilibrio permite un máximo de ${MAX_BUSINESSES_PER_ACCOUNT} empresas.`
+      );
+    }
+    const importedIds = new Set(imported.businesses.map((b) => b.id));
+    for (const old of businesses) {
+      if (!importedIds.has(old.id)) {
+        await deleteUserBusiness(profile.uid, old.id);
+      }
+    }
     for (const biz of imported.businesses) {
       await saveUserBusiness(profile.uid, { ...biz, ownerUid: profile.uid }, false);
     }
-    setActiveBusinessId(imported.activeBusinessId);
+    setBusinesses(imported.businesses.map((b) => ({ ...b, ownerUid: profile.uid })));
+    setActiveBusinessId(
+      imported.businesses.some((b) => b.id === imported.activeBusinessId)
+        ? imported.activeBusinessId
+        : imported.businesses[0]?.id ?? ''
+    );
   };
 
   const floatingNavItems: FloatingNavItem[] = [
@@ -1233,6 +1804,14 @@ export default function App() {
       dataTour: 'nav-simple',
       icon: <Apple className="w-4 h-4" />,
     },
+    {
+      id: 'personal-budget',
+      label: 'Presupuesto',
+      shortLabel: 'Personal',
+      active: activeTab === 'personal-budget',
+      onClick: () => setActiveTab('personal-budget'),
+      icon: <Wallet className="w-4 h-4" />,
+    },
   ];
 
   // Móvil (5 ranuras: Resumen, Catálogo, [Equilibrio centro], Proyección, Reales)
@@ -1254,7 +1833,11 @@ export default function App() {
           maxWidthClass="max-w-7xl"
           items={floatingNavItems}
           mobileItems={mobileNavItems}
-          onLogoClick={() => setShowLandingExplicit(true)}
+          onLogoClick={() => {
+            setShowProductsPage(false);
+            setShowPersonalBudgetPublic(false);
+            setShowLandingExplicit(true);
+          }}
           centerMobileLabel="Equilibrio"
           centerMobileActive={activeTab === 'calculator'}
           onCenterMobileClick={() => setActiveTab('calculator')}
@@ -1321,36 +1904,75 @@ export default function App() {
         {/* CONTENIDO PRINCIPAL */}
         <main className="relative z-10 flex-1 pb-28 md:pb-12">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-6">
-            {/* Barra contextual compacta: negocio activo, plan y accesos rápidos móviles */}
-            <div className="growy-nav-pill rounded-[26px] lg:rounded-full px-4 py-2.5 mb-5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                <div className="inline-flex items-center gap-2 pr-1">
-                  <EquilibrioProductIcon size="xs" />
-                  <span className="font-display text-xs font-extrabold text-[var(--text-primary)] tracking-tight">
-                    Equilibrio
-                  </span>
-                  <span className="text-[11px] font-mono text-[var(--text-muted)] hidden sm:inline">
-                    01
-                  </span>
-                </div>
-                <label htmlFor="desktop-business-select" className="sr-only">
-                  Negocio o escenario activo
-                </label>
-                <select
-                  id="desktop-business-select"
-                  value={activeBusiness.id}
-                  onChange={(e) => setActiveBusinessId(e.target.value)}
-                  className="boho-input !py-1.5 !px-3.5 !min-h-[36px] !rounded-full text-xs font-semibold max-w-[230px] sm:max-w-[270px]"
-                >
-                  {businesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+            {/* Barra contextual compacta: negocio activo, cambio de producto, plan y accesos rápidos móviles */}
+            <div className="growy-nav-pill rounded-[24px] lg:rounded-full px-3 py-2.5 sm:px-4 mb-5 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0 w-full sm:w-auto">
+                {activeTab === 'personal-budget' ? (
+                  <>
+                    <div className="inline-flex items-center gap-2 pr-1 shrink-0">
+                      <Wallet className="w-4 h-4 text-[var(--sec-text)] shrink-0" />
+                      <span className="font-display text-xs font-extrabold text-[var(--text-primary)] tracking-tight">
+                        Presupuesto Personal
+                      </span>
+                      <span className="text-[11px] font-mono text-[var(--text-muted)] hidden sm:inline">
+                        02 · {profile.role === 'admin' ? 'Admin gratis' : pbPricing.priceLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('dashboard')}
+                      className="min-h-[34px] px-3 rounded-full border border-[var(--pos-border)] bg-[var(--pos-soft)] text-[11px] font-bold text-[var(--pos-text)] hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <EquilibrioProductIcon size="xs" />
+                      <span>Ir a Equilibrio 01</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="inline-flex items-center gap-2 pr-1 shrink-0">
+                      <EquilibrioProductIcon size="xs" />
+                      <span className="font-display text-xs font-extrabold text-[var(--text-primary)] tracking-tight">
+                        Equilibrio
+                      </span>
+                      <span className="text-[11px] font-mono text-[var(--text-muted)] hidden sm:inline">
+                        01
+                      </span>
+                    </div>
+                    <label htmlFor="desktop-business-select" className="sr-only">
+                      Negocio o escenario activo
+                    </label>
+                    <select
+                      id="desktop-business-select"
+                      value={activeBusiness.id}
+                      onChange={(e) => setActiveBusinessId(e.target.value)}
+                      className="boho-input !py-1.5 !px-3.5 !min-h-[36px] !rounded-full text-xs font-semibold flex-1 min-w-[140px] max-w-full sm:flex-none sm:max-w-[270px]"
+                    >
+                      {businesses.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('personal-budget')}
+                      className="hidden sm:inline-flex min-h-[34px] px-3 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[11px] font-bold text-[var(--sec-text)] hover:opacity-90 items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      title="Abrir Presupuesto Personal para Creadores de Grandes Ideas"
+                    >
+                      <Wallet className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {profile.role === 'admin'
+                          ? 'Presupuesto Personal · Gratis'
+                          : pbStatus.hasAccess
+                            ? 'Presupuesto Personal'
+                            : `Presupuesto Personal · ${pbPricing.priceLabel}`}
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                 {!subStatus.isExemptAdmin &&
                   (subStatus.isAnnual || subStatus.billingDay || subStatus.isComplimentary) && (
                     <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px]">
@@ -1413,8 +2035,21 @@ export default function App() {
                 </button>
 
                 {/* Accesos visibles en móvil para pestañas secundarias + tema */}
-                <div className="flex md:hidden items-center gap-1">
+                <div className="flex flex-wrap md:hidden items-center gap-1">
                   <PWAInstallButton compact />
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('personal-budget')}
+                    aria-label="Presupuesto Personal"
+                    title="Presupuesto Personal para Creadores de Grandes Ideas"
+                    className={`min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center cursor-pointer ${
+                      activeTab === 'personal-budget'
+                        ? 'bg-[var(--bg-soft)] text-[var(--accent-strong)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Wallet className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('simple')}
@@ -1481,7 +2116,11 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setShowLandingExplicit(true)}
+                  onClick={() => {
+                    setShowProductsPage(false);
+                    setShowPersonalBudgetPublic(false);
+                    setShowLandingExplicit(true);
+                  }}
                   className="min-h-[34px] px-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
                 >
                   Portada
@@ -1654,8 +2293,8 @@ export default function App() {
               </SolidCard>
             )}
 
-            {/* Aviso de negocio de ejemplo (solo usuarios autenticados) */}
-            {activeBusiness.isDemo && (
+            {/* Aviso de negocio de ejemplo (solo usuarios autenticados en módulos de Equilibrio) */}
+            {activeBusiness.isDemo && activeTab !== 'personal-budget' && (
               <SolidCard
                 className="mb-5 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
               >
@@ -1724,6 +2363,22 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'personal-budget' &&
+                (pbStatus.hasAccess ? (
+                  <PersonalBudgetView
+                    isDark={theme === 'dark'}
+                    isAdmin={profile.role === 'admin'}
+                    priceLabel={pbPricing.priceLabel}
+                    onGoToEquilibrio={() => setActiveTab('dashboard')}
+                    equilibrioLabel="Volver a Equilibrio"
+                  />
+                ) : (
+                  renderPersonalBudgetPaywall({
+                    backLabel: 'Volver a Equilibrio',
+                    onBack: () => setActiveTab('dashboard'),
+                  })
+                ))}
+
               {activeTab === 'faq' && (
                 <FaqAndSupportView
                   faqs={faqs}
@@ -1758,7 +2413,11 @@ export default function App() {
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
-                      onClick={() => setShowLandingExplicit(true)}
+                      onClick={() => {
+                        setShowProductsPage(false);
+                        setShowPersonalBudgetPublic(false);
+                        setShowLandingExplicit(true);
+                      }}
                       className="min-h-[44px] px-6 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] text-xs font-semibold hover:bg-[var(--sec-soft)] cursor-pointer transition-colors"
                     >
                       Ver landing de presentación
@@ -1775,7 +2434,11 @@ export default function App() {
               )}
 
               {activeTab === 'admin' && profile.role === 'admin' && (
-                <AdminView adminProfile={profile} appConfig={appConfig} />
+                <AdminView
+                  adminProfile={profile}
+                  appConfig={appConfig}
+                  onOpenPersonalBudget={() => setActiveTab('personal-budget')}
+                />
               )}
             </ViewTransition>
 
@@ -1871,8 +2534,10 @@ export default function App() {
           externalError={authError}
         />
 
+        {cartOverlays}
+
         <OfflineIndicator />
       </div>
     </GrowyMotionRoot>
   );
-};
+}

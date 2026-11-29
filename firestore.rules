@@ -185,6 +185,7 @@ service cloud.firestore {
         'contactEmail', 'welcomeMessage', 'announcementText',
         'announcementActive', 'excelProductName', 'excelPriceLabel',
         'excelPriceAmount', 'excelPaymentUrl', 'excelActive',
+        'personalBudgetPriceClp', 'personalBudgetPriceLabel', 'personalBudgetSubscriptionUrl',
         'landingContent', 'updatedAt'
       ]) &&
       data.paymentUrl is string && data.paymentUrl.size() <= 500 &&
@@ -222,6 +223,9 @@ service cloud.firestore {
       (!('excelPriceAmount' in data) || (data.excelPriceAmount is number && data.excelPriceAmount >= 0 && data.excelPriceAmount <= 10000000)) &&
       (!('excelPaymentUrl' in data) || (data.excelPaymentUrl is string && data.excelPaymentUrl.size() <= 500)) &&
       (!('excelActive' in data) || data.excelActive is bool) &&
+      (!('personalBudgetPriceClp' in data) || (data.personalBudgetPriceClp is number && data.personalBudgetPriceClp >= 0 && data.personalBudgetPriceClp <= 10000000)) &&
+      (!('personalBudgetPriceLabel' in data) || (data.personalBudgetPriceLabel is string && data.personalBudgetPriceLabel.size() <= 60)) &&
+      (!('personalBudgetSubscriptionUrl' in data) || (data.personalBudgetSubscriptionUrl is string && data.personalBudgetSubscriptionUrl.size() <= 500)) &&
       (!('landingContent' in data) || isValidLandingContent(data.landingContent)) &&
       data.updatedAt is timestamp;
     }
@@ -253,6 +257,8 @@ service cloud.firestore {
         'accessCodeUsed', 'paymentReference', 'onboardingCompleted',
         'monthlySummaryEmailEnabled', 'referredByCode', 'referralMonthsEarned',
         'mpPreapprovalId', 'mpSubscriptionStatus', 'autoRenewEnabled',
+        'personalBudgetAccessStatus', 'personalBudgetNextPaymentDueAt', 'personalBudgetLastPaymentAt',
+        'personalBudgetPreapprovalId', 'personalBudgetSubscriptionStatus',
         'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
@@ -274,6 +280,11 @@ service cloud.firestore {
       (!('mpPreapprovalId' in data) || (data.mpPreapprovalId is string && data.mpPreapprovalId.size() <= 120)) &&
       (!('mpSubscriptionStatus' in data) || data.mpSubscriptionStatus in ['none', 'pending', 'authorized', 'paused', 'cancelled']) &&
       (!('autoRenewEnabled' in data) || data.autoRenewEnabled is bool) &&
+      (!('personalBudgetAccessStatus' in data) || data.personalBudgetAccessStatus in ['pending', 'active', 'revoked']) &&
+      (!('personalBudgetNextPaymentDueAt' in data) || (data.personalBudgetNextPaymentDueAt is string && data.personalBudgetNextPaymentDueAt.size() == 10 && data.personalBudgetNextPaymentDueAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+      (!('personalBudgetLastPaymentAt' in data) || (data.personalBudgetLastPaymentAt is string && data.personalBudgetLastPaymentAt.size() <= 40)) &&
+      (!('personalBudgetPreapprovalId' in data) || (data.personalBudgetPreapprovalId is string && data.personalBudgetPreapprovalId.size() <= 120)) &&
+      (!('personalBudgetSubscriptionStatus' in data) || data.personalBudgetSubscriptionStatus in ['none', 'pending', 'authorized', 'paused', 'cancelled']) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -519,8 +530,8 @@ service cloud.firestore {
         'licenseId', 'termsAcceptedAt', 'createdAt', 'deliveryAttempts'
       ]) &&
       data.keys().hasOnly([
-        'id', 'name', 'email', 'status', 'amountCLP', 'paymentReference',
-        'licenseId', 'termsAcceptedAt', 'createdAt', 'paidAt',
+        'id', 'name', 'email', 'status', 'amountCLP', 'couponCode', 'discountPercent',
+        'paymentReference', 'licenseId', 'termsAcceptedAt', 'createdAt', 'paidAt',
         'deliveredAt', 'deliveryAttempts', 'lastError'
       ]) &&
       isValidId(data.id) &&
@@ -528,6 +539,8 @@ service cloud.firestore {
       data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
       data.status in ['pendiente', 'pagada', 'entregada', 'error_envio', 'anulada'] &&
       data.amountCLP is number && data.amountCLP >= 0 && data.amountCLP <= 10000000 &&
+      (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
+      (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent in [15, 50])) &&
       (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 160)) &&
       data.licenseId is string && data.licenseId.size() >= 6 && data.licenseId.size() <= 32 &&
       data.licenseId.matches('^GROWY-[A-Z0-9]{8}$') &&
@@ -546,17 +559,19 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id', 'uid', 'email', 'displayName', 'productCode', 'planType',
-        'billingDay', 'amountCLP', 'status', 'mpPaymentId',
+        'billingDay', 'amountCLP', 'couponCode', 'discountPercent', 'status', 'mpPaymentId',
         'nextPaymentDueAt', 'lastError', 'paidAt', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       isValidId(data.uid) &&
       data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
       data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
-      data.productCode in ['equilibrio'] &&
+      data.productCode in ['equilibrio', 'personal_budget'] &&
       data.planType in ['monthly', 'annual'] &&
       (!('billingDay' in data) || (data.billingDay is number && data.billingDay in [5, 15, 30])) &&
       data.amountCLP is number && data.amountCLP >= 0 && data.amountCLP <= 100000000 &&
+      (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
+      (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent in [15, 50])) &&
       data.status in ['pendiente', 'pagada', 'rechazada', 'reembolsada', 'error'] &&
       (!('mpPaymentId' in data) || (data.mpPaymentId is string && data.mpPaymentId.size() <= 100)) &&
       (!('nextPaymentDueAt' in data) || (data.nextPaymentDueAt is string && data.nextPaymentDueAt.size() == 10 && data.nextPaymentDueAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
@@ -577,7 +592,7 @@ service cloud.firestore {
       ]) &&
       isValidId(data.id) &&
       data.mpPaymentId is string && data.mpPaymentId.size() >= 1 && data.mpPaymentId.size() <= 100 &&
-      data.productCode in ['equilibrio', 'excel_lite'] &&
+      data.productCode in ['equilibrio', 'excel_lite', 'cart', 'personal_budget'] &&
       (!('planType' in data) || data.planType in ['monthly', 'annual']) &&
       (!('uid' in data) || isValidId(data.uid)) &&
       (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
@@ -597,6 +612,30 @@ service cloud.firestore {
         data.day is string && data.day.size() == 10 && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         data.views is number && data.views >= 0 && data.views <= 100000000 &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidCouponCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidDiscountCoupon(data) {
+      return data.keys().hasAll([
+        'code', 'discountPercent', 'active', 'usageCount',
+        'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'discountPercent', 'active', 'note', 'usageCount',
+        'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidCouponCode(data.code) &&
+      data.discountPercent is number && data.discountPercent in [15, 50] &&
+      data.active is bool &&
+      (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+      data.usageCount is number && data.usageCount >= 0 && data.usageCount <= 10000000 &&
+      isValidId(data.createdByUid) &&
+      data.createdByEmail is string && data.createdByEmail.size() >= 5 && data.createdByEmail.size() <= 160 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
     }
 
     // 1. Public App Configuration
@@ -674,6 +713,10 @@ service cloud.firestore {
           (isOwner(userId) && isVerifiedUser() &&
             existing().accessStatus in ['pending', 'active'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['mpPreapprovalId', 'mpSubscriptionStatus', 'autoRenewEnabled', 'planType', 'updatedAt'])) ||
+          (isOwner(userId) && isVerifiedUser() &&
+            existing().accessStatus in ['pending', 'active'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['personalBudgetPreapprovalId', 'personalBudgetSubscriptionStatus', 'updatedAt']) &&
+            incoming().personalBudgetSubscriptionStatus in ['pending', 'paused', 'cancelled']) ||
           (isOwner(userId) && isVerifiedUser() &&
             existing().accessStatus == 'active' &&
             !('nextPaymentDueAt' in existing()) &&
@@ -907,6 +950,31 @@ service cloud.firestore {
     // 14. Daily Aggregated Site Traffic Stats (Server increments; admin read-only)
     match /siteDailyStats/{dayId} {
       allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 15. Admin Discount Coupons (15% or 50%, toggled active/inactive by admin; active single-code get allowed, no public list)
+    match /discountCoupons/{couponCode} {
+      allow get: if isValidCouponCode(couponCode) && (existing().active == true || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidCouponCode(couponCode) && isAdmin() && isValidDiscountCoupon(incoming()) &&
+        incoming().code == couponCode &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().usageCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidCouponCode(couponCode) && isAdmin() && isValidDiscountCoupon(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidCouponCode(couponCode) && isAdmin();
+    }
+
+    // 16. Unified Shopping Cart Orders (Created and updated strictly by server Admin SDK)
+    match /cartOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create, update, delete: if false;
     }
   }

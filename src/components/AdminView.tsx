@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  ArrowRight,
   Ban,
   BarChart3,
   CalendarCheck,
@@ -21,10 +22,18 @@ import {
   RefreshCw,
   Search,
   Shield,
+  TicketPercent,
   Trash2,
   UserCheck,
+  Wallet,
 } from 'lucide-react';
-import { formatISODateSpanish, getSubscriptionStatus } from '../finance/subscription';
+import {
+  ALLOWED_COUPON_DISCOUNTS,
+  formatISODateSpanish,
+  getPersonalBudgetAccessStatus,
+  getSubscriptionStatus,
+  normalizeCouponCode,
+} from '../finance/subscription';
 import { calculatePlanComparisonFromConfig } from '../finance/phase1Insights';
 import { escapeCsvCell } from '../finance/phase3Insights';
 import { computeFunnelSummary, sanitizeWhatsappUrl } from '../finance/phase4Marketing';
@@ -33,16 +42,20 @@ import {
   DEFAULT_LANDING_CONTENT,
   adminCancelExcelOrder,
   adminCreateAccessCode,
+  adminCreateDiscountCoupon,
+  adminDeleteDiscountCoupon,
   adminDeleteFaq,
   adminDeleteUser,
   adminDownloadTestExcelPreview,
   adminRegisterAnnualPayment,
   adminRegisterMonthlyPayment,
+  adminRegisterPersonalBudgetPayment,
   adminResendExcelOrder,
   adminRevokeAccessCode,
   adminSaveAppConfig,
   adminSaveFaq,
   adminSendTestExcelEmail,
+  adminToggleDiscountCoupon,
   adminUpdateSupportTicket,
   adminUpdateUserAccess,
   ensureAdminSeedDefaults,
@@ -52,6 +65,7 @@ import {
   subscribeAllTicketsAdmin,
   subscribeAllUsersAdmin,
   subscribeAdminLogs,
+  subscribeDiscountCouponsAdmin,
   subscribeExcelOrdersAdmin,
   subscribeFunnelEventsAdmin,
 } from '../firebase/services';
@@ -61,6 +75,8 @@ import type {
   AdminLogEntry,
   AdminTrafficStats,
   AppConfig,
+  DiscountCoupon,
+  DiscountPercent,
   ExcelOrderRecord,
   ExcelOrderStatus,
   FaqCategory,
@@ -80,9 +96,19 @@ import { SectionTitle, SolidCard } from './design-system';
 interface AdminViewProps {
   adminProfile: UserProfile;
   appConfig: AppConfig;
+  onOpenPersonalBudget?: () => void;
 }
 
-type AdminSection = 'overview' | 'users' | 'codes' | 'faqs' | 'config' | 'excel' | 'tickets' | 'logs';
+type AdminSection =
+  | 'overview'
+  | 'users'
+  | 'codes'
+  | 'coupons'
+  | 'faqs'
+  | 'config'
+  | 'excel'
+  | 'tickets'
+  | 'logs';
 
 function formatOrderTimestamp(value: unknown): string {
   if (!value) return '—';
@@ -117,7 +143,11 @@ function formatOrderTimestamp(value: unknown): string {
   }
 }
 
-export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig }) => {
+export const AdminView: React.FC<AdminViewProps> = ({
+  adminProfile,
+  appConfig,
+  onOpenPersonalBudget,
+}) => {
   const [section, setSection] = useState<AdminSection>('overview');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [codes, setCodes] = useState<AccessCode[]>([]);
@@ -160,6 +190,16 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
   // Códigos
   const [codeNote, setCodeNote] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  // Cupones de descuento (50% y 15%)
+  const [coupons, setCoupons] = useState<DiscountCoupon[]>([]);
+  const [couponCodeDraft, setCouponCodeDraft] = useState('');
+  const [couponPercentDraft, setCouponPercentDraft] = useState<DiscountPercent>(15);
+  const [couponNoteDraft, setCouponNoteDraft] = useState('');
+  const [couponSaving, setCouponSaving] = useState(false);
+  const [couponBusyCode, setCouponBusyCode] = useState<string | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
 
   // FAQs
   const [editFaqId, setEditFaqId] = useState<string | null>(null);
@@ -277,6 +317,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
     const unsubs = [
       subscribeAllUsersAdmin(setUsers),
       subscribeAccessCodesAdmin(setCodes),
+      subscribeDiscountCouponsAdmin(setCoupons),
       subscribeAllFaqsAdmin(setFaqs),
       subscribeAllTicketsAdmin(setTickets),
       subscribeAdminLogs(setLogs),
@@ -440,12 +481,37 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
     );
   };
 
+  const handleRegisterPersonalBudgetPayment = async (target: UserProfile) => {
+    const cleanTx = paymentTxDraft.trim() || undefined;
+    const priceClp =
+      typeof appConfig.personalBudgetPriceClp === 'number' &&
+      appConfig.personalBudgetPriceClp >= 100
+        ? Math.round(appConfig.personalBudgetPriceClp)
+        : 990;
+    const { nextDue, emailed } = await adminRegisterPersonalBudgetPayment({
+      admin: adminProfile,
+      targetUser: target,
+      transactionId: cleanTx,
+      amountClp: priceClp,
+    });
+    if (cleanTx) setPaymentTxDraft('');
+    showNotice(
+      `Suscripción Presupuesto Personal ($${priceClp.toLocaleString('es-CL')}/mes) activada para ${target.email}. Vence: ${formatISODateSpanish(nextDue)}. ${
+        emailed ? 'Comprobante enviado al correo.' : 'Comprobante disponible en su historial.'
+      }`
+    );
+  };
+
   const handleCopyRenewalMessage = async (target: UserProfile) => {
     const monthlyUrl = appConfig.paymentUrl;
     const annualUrl = appConfig.annualPaymentUrl || appConfig.paymentUrl;
-    const msg = `Hola ${target.displayName}, tu acceso a Equilibrio de GROWy está listo para renovar. Elige tu plan y paga aquí:\n• Plan Mensual ($5.990 / mes): ${monthlyUrl}\n• Plan Anual ($49.990 / año · 12 meses): ${annualUrl}\nAl pagar, entra con tu cuenta Google (${target.email}) o envíanos tu comprobante para reactivar de inmediato.`;
+    const pbUrl = (appConfig.personalBudgetSubscriptionUrl || '').trim();
+    const pbLine = pbUrl
+      ? `\n• Presupuesto Personal (${appConfig.personalBudgetPriceLabel || '$990 / mes'}): ${pbUrl}`
+      : '';
+    const msg = `Hola ${target.displayName}, tu acceso en GROWy está listo para renovar. Elige tu plan y paga aquí:\n• Equilibrio Plan Mensual ($5.990 / mes): ${monthlyUrl}\n• Equilibrio Plan Anual ($49.990 / año · 12 meses): ${annualUrl}${pbLine}\nAl pagar, entra con tu cuenta Google (${target.email}) o envíanos tu comprobante para reactivar de inmediato.`;
     await navigator.clipboard.writeText(msg);
-    showNotice(`Mensaje con links de pago ($5.990/mes y $49.990/año) copiado para ${target.email}.`);
+    showNotice(`Mensaje con links de pago copiado para ${target.email}.`);
   };
 
   const handleGenerateCode = async (e: React.FormEvent) => {
@@ -462,6 +528,83 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
     await navigator.clipboard.writeText(code);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2000);
+  };
+
+  const handleSuggestCouponCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setCouponCodeDraft(`GROWY${couponPercentDraft}-${suffix}`);
+    setCouponError(null);
+  };
+
+  const handleCreateCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCouponError(null);
+    const clean = normalizeCouponCode(couponCodeDraft);
+    if (!/^[A-Z0-9_-]{3,32}$/.test(clean)) {
+      setCouponError(
+        'Ingresa un código entre 3 y 32 caracteres (solo letras, números, guión o guión bajo).'
+      );
+      return;
+    }
+    setCouponSaving(true);
+    try {
+      const created = await adminCreateDiscountCoupon(adminProfile, {
+        code: clean,
+        discountPercent: couponPercentDraft,
+        note: couponNoteDraft.trim() || undefined,
+      });
+      setCouponCodeDraft('');
+      setCouponNoteDraft('');
+      showNotice(`Cupón ${created.code} (${created.discountPercent}% dcto) creado y activado.`);
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : 'No pudimos crear el cupón en este momento.'
+      );
+    } finally {
+      setCouponSaving(false);
+    }
+  };
+
+  const handleToggleCouponActive = async (coupon: DiscountCoupon) => {
+    setCouponBusyCode(coupon.code);
+    setCouponError(null);
+    try {
+      await adminToggleDiscountCoupon(adminProfile, coupon.code, !coupon.active);
+      showNotice(
+        `Cupón ${coupon.code} ${!coupon.active ? 'activado' : 'desactivado'} correctamente.`
+      );
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : 'No pudimos actualizar el estado del cupón.'
+      );
+    } finally {
+      setCouponBusyCode(null);
+    }
+  };
+
+  const handleDeleteCoupon = async (coupon: DiscountCoupon) => {
+    setCouponBusyCode(coupon.code);
+    setCouponError(null);
+    try {
+      await adminDeleteDiscountCoupon(adminProfile, coupon.code);
+      showNotice(`Cupón ${coupon.code} eliminado.`);
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : 'No pudimos eliminar el cupón.'
+      );
+    } finally {
+      setCouponBusyCode(null);
+    }
+  };
+
+  const handleCopyCoupon = async (code: string) => {
+    await navigator.clipboard.writeText(code);
+    setCopiedCoupon(code);
+    setTimeout(() => setCopiedCoupon(null), 2000);
   };
 
   const handleSaveFaq = async (e: React.FormEvent) => {
@@ -660,10 +803,16 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
     showNotice(`Mensaje de ${ticket.email} marcado como ${statusLabel}.`);
   };
 
+  const activeCouponsCount = useMemo(
+    () => coupons.filter((c) => c.active).length,
+    [coupons]
+  );
+
   const TABS: Array<{ id: AdminSection; label: string }> = [
     { id: 'overview', label: 'Resumen' },
     { id: 'users', label: `Usuarios (${users.length})` },
     { id: 'codes', label: `Códigos (${stats.unusedCodes})` },
+    { id: 'coupons', label: `Cupones (${activeCouponsCount})` },
     { id: 'faqs', label: `FAQ (${faqs.length})` },
     { id: 'config', label: 'Configuración y Landing' },
     { id: 'excel', label: `Excel (${excelOrders.length})` },
@@ -685,11 +834,25 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
             title="Administración de *GROWy.*"
           />
         </div>
-        {notice && (
-          <p className="text-xs font-bold bg-[var(--pos-soft)] border border-[var(--pos-border)] text-[var(--pos-text)] px-4 py-2 rounded-full">
-            {notice}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenPersonalBudget && (
+            <button
+              type="button"
+              onClick={onOpenPersonalBudget}
+              style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+              className="min-h-[40px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer shadow-xs hover:opacity-92 transition-opacity"
+            >
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <span>Abrir Presupuesto Personal (Gratis)</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
+          {notice && (
+            <p className="text-xs font-bold bg-[var(--pos-soft)] border border-[var(--pos-border)] text-[var(--pos-text)] px-4 py-2 rounded-full">
+              {notice}
+            </p>
+          )}
+        </div>
       </header>
 
       <div className="growy-tab-track">
@@ -720,6 +883,33 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
       {/* RESUMEN */}
       {section === 'overview' && (
         <div className="space-y-6">
+          {onOpenPersonalBudget && (
+            <SolidCard className="p-5 sm:p-6 bg-[var(--sec-soft)]/55 border-[var(--sec-border)] flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold text-[var(--sec-text)] inline-flex items-center gap-1.5">
+                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                  <span>Producto 02 · Acceso gratuito Administrador</span>
+                </p>
+                <h2 className="font-display text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                  Presupuesto Personal para Creadores de Grandes Ideas
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Tu cuenta de administrador tiene acceso directo, completo y gratuito a todo el módulo (asistente inicial, diagnóstico, ingresos fijos/variables, gastos, deudas, ahorro, cierre mensual y PDF).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPersonalBudget}
+                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                className="min-h-[44px] px-5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs hover:opacity-92 transition-opacity"
+              >
+                <Wallet className="w-4 h-4 shrink-0" />
+                <span>Abrir producto gratis</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </SolidCard>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-[28px] p-5 bg-[var(--sec-soft)] border border-[var(--sec-border)]">
               <p className="text-xs font-semibold text-[var(--sec-muted)]">
@@ -1183,15 +1373,36 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
                             </p>
                           </div>
                         )}
+                        {!isPrimaryAdmin && u.role !== 'admin' && !sub.isComplimentary && (() => {
+                          const pb = getPersonalBudgetAccessStatus(u);
+                          return (
+                            <p
+                              className={`mt-1 text-[11px] font-medium ${
+                                pb.hasAccess
+                                  ? 'text-[var(--pos-text)]'
+                                  : 'text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              Personal ($990):{' '}
+                              {pb.hasAccess
+                                ? pb.nextDueISO
+                                  ? `Activo hasta ${formatISODateSpanish(pb.nextDueISO)}`
+                                  : 'Activo'
+                                : pb.isExpired
+                                  ? 'Vencido'
+                                  : 'Inactivo'}
+                            </p>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 pl-3 text-right">
-                        <div className="inline-flex items-center gap-1.5 justify-end">
+                        <div className="inline-flex flex-wrap items-center gap-1.5 justify-end">
                           {!isPrimaryAdmin && u.role !== 'admin' && !sub.isComplimentary && (
                             <>
                               <button
                                 type="button"
                                 onClick={() => handleCopyRenewalMessage(u)}
-                                title="Copiar mensaje y links de cobro ($5.990/mes o $49.990/año)"
+                                title="Copiar mensaje y links de cobro ($5.990/mes, $49.990/año y $990/mes)"
                                 className={`min-h-[36px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
                                   sub.isExpired
                                     ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
@@ -1216,6 +1427,15 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
                               >
                                 <CalendarCheck className="w-3.5 h-3.5" />
                                 <span>Año $49.990</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRegisterPersonalBudgetPayment(u)}
+                                title="Activar 1 mes de Presupuesto Personal ($990 CLP)"
+                                className="min-h-[36px] px-3.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)] border border-[var(--accent-soft-border)] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Wallet className="w-3.5 h-3.5" />
+                                <span>Personal $990</span>
                               </button>
                             </>
                           )}
@@ -1326,6 +1546,218 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
                 })}
               </div>
             </div>
+          </SolidCard>
+        </div>
+      )}
+
+      {/* CUPONES DE DESCUENTO (50% Y 15%, ACTIVAR / DESACTIVAR) */}
+      {section === 'coupons' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <SolidCard className="lg:col-span-4 p-6">
+            <form onSubmit={handleCreateCoupon} className="space-y-4">
+              <SectionTitle
+                as="h2"
+                size="sm"
+                title="Crear *cupón* de descuento"
+                subtitle="Configura cupones de 50% o 15% para activar al momento de comprar en el carrito o checkout."
+              />
+
+              <div>
+                <span className="block text-xs font-semibold mb-1.5 text-[var(--text-primary)]">
+                  Porcentaje de descuento
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {ALLOWED_COUPON_DISCOUNTS.map((pct) => {
+                    const selected = couponPercentDraft === pct;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          setCouponPercentDraft(pct);
+                          setCouponError(null);
+                        }}
+                        style={
+                          selected
+                            ? {
+                                backgroundColor: 'var(--btn-navy-bg)',
+                                color: 'var(--btn-navy-text)',
+                              }
+                            : undefined
+                        }
+                        className={`min-h-[46px] px-3 rounded-2xl border font-mono tabular-nums text-sm font-extrabold transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-transparent shadow-xs'
+                            : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-soft)]'
+                        }`}
+                      >
+                        {pct}% dcto
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
+                    Código del cupón
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleSuggestCouponCode}
+                    className="text-[11px] font-bold text-[var(--sec-text)] hover:underline cursor-pointer"
+                  >
+                    Sugerir código
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  placeholder={`Ej. PYME${couponPercentDraft}`}
+                  value={couponCodeDraft}
+                  onChange={(e) => {
+                    setCouponCodeDraft(e.target.value.toUpperCase());
+                    setCouponError(null);
+                  }}
+                  className="boho-input w-full font-mono uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--text-primary)]">
+                  Nota interna o campaña (opcional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  placeholder="Ej. Lanzamiento Instagram mayo"
+                  value={couponNoteDraft}
+                  onChange={(e) => setCouponNoteDraft(e.target.value)}
+                  className="boho-input w-full"
+                />
+              </div>
+
+              {couponError && (
+                <p className="text-xs font-semibold p-3 rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)]">
+                  {couponError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={couponSaving}
+                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                className="w-full min-h-[44px] rounded-full text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:opacity-92 transition-opacity disabled:opacity-60"
+              >
+                <TicketPercent className="w-4 h-4" />
+                <span>
+                  {couponSaving
+                    ? 'Creando cupón...'
+                    : `Crear cupón ${couponPercentDraft}% activo`}
+                </span>
+              </button>
+            </form>
+          </SolidCard>
+
+          <SolidCard as="section" className="lg:col-span-8 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SectionTitle
+                as="h2"
+                size="sm"
+                title={`Cupones configurados (${coupons.length})`}
+                subtitle="Activa o desactiva cada cupón en un clic sin borrarlo. Los cupones desactivados no pueden usarse al comprar."
+              />
+              <span className="font-mono tabular-nums text-xs font-bold text-[var(--pos-text)]">
+                Activos: {activeCouponsCount} / {coupons.length}
+              </span>
+            </div>
+
+            {coupons.length === 0 ? (
+              <p className="text-sm text-[var(--text-secondary)] p-4 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
+                Aún no has creado cupones de descuento. Crea tu primer cupón de 50% o 15% a la
+                izquierda.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {coupons.map((c) => {
+                  const busy = couponBusyCode === c.code;
+                  return (
+                    <div
+                      key={c.code}
+                      className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-extrabold text-sm text-[var(--text-primary)]">
+                            {c.code}
+                          </span>
+                          <span className="font-mono tabular-nums text-xs font-bold px-2.5 py-0.5 rounded-full bg-[var(--sec-soft)] border border-[var(--sec-border)] text-[var(--sec-text)]">
+                            {c.discountPercent}% dcto
+                          </span>
+                          <span
+                            className={`text-xs font-bold ${
+                              c.active ? 'text-[var(--pos-text)]' : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {c.active ? 'Activo' : 'Desactivado'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] font-mono tabular-nums">
+                          Usos: {c.usageCount ?? 0}
+                          {c.note ? ` · ${c.note}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyCoupon(c.code)}
+                          className="min-h-[38px] px-3.5 rounded-full border border-[var(--border-hairline)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[var(--bg-soft)]"
+                        >
+                          {copiedCoupon === c.code ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[var(--pos-text)]" />
+                              <span>Copiado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copiar</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleCouponActive(c)}
+                          className={`min-h-[38px] px-4 rounded-full border text-xs font-bold cursor-pointer disabled:opacity-55 transition-colors ${
+                            c.active
+                              ? 'border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn-text)] hover:opacity-90'
+                              : 'border-[var(--pos-border)] bg-[var(--pos-soft)] text-[var(--pos-text)] hover:opacity-90'
+                          }`}
+                        >
+                          {busy ? 'Guardando...' : c.active ? 'Desactivar' : 'Activar'}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteCoupon(c)}
+                          aria-label={`Eliminar cupón ${c.code}`}
+                          className="min-w-[38px] min-h-[38px] rounded-full text-[var(--danger-text)] hover:bg-[var(--danger-soft)] inline-flex items-center justify-center cursor-pointer disabled:opacity-55"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </SolidCard>
         </div>
       )}
@@ -1651,21 +2083,6 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
-                Garantía de devolución editable (se muestra junto al precio en portada)
-              </label>
-              <textarea
-                rows={2}
-                value={draftConfig.refundGuaranteeText ?? ''}
-                onChange={(e) =>
-                  setDraftConfig({ ...draftConfig, refundGuaranteeText: e.target.value })
-                }
-                placeholder="Ej. Garantía tranquila de 7 días: si pruebas Equilibrio y sientes que no te ordena..."
-                className="boho-input w-full py-2"
-              />
-            </div>
-
-            <div>
               <label className="block text-xs font-semibold mb-1">Texto de garantía / respaldo</label>
               <textarea
                 rows={2}
@@ -1722,6 +2139,97 @@ export const AdminView: React.FC<AdminViewProps> = ({ adminProfile, appConfig })
                 }
                 className="boho-input w-full"
               />
+            </div>
+          </SolidCard>
+
+          {/* 0B. PRODUCTO 02: PRESUPUESTO PERSONAL ($990 CLP / MES) Y LINK DE SUSCRIPCIÓN MERCADO PAGO */}
+          <SolidCard className="p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-xl font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
+                  <Wallet className="w-5 h-5 text-[var(--sec-text)]" />
+                  <span>Producto 02 · Presupuesto Personal ($990 CLP / mes)</span>
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  Configura el link oficial de suscripción mensual de Mercado Pago y el valor para
+                  este producto. Como administrador mantienes siempre acceso gratuito.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] text-[11px] font-bold text-[var(--pos-text)]">
+                Admin gratis siempre
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold mb-1">
+                Link de suscripción Mercado Pago (Presupuesto Personal · $990 CLP/mes)
+              </label>
+              <input
+                type="url"
+                placeholder="https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..."
+                value={draftConfig.personalBudgetSubscriptionUrl ?? ''}
+                onChange={(e) =>
+                  setDraftConfig({
+                    ...draftConfig,
+                    personalBudgetSubscriptionUrl: e.target.value,
+                  })
+                }
+                className="boho-input w-full font-mono text-xs"
+              />
+              <span className="block text-[11px] text-[var(--text-secondary)] mt-1">
+                {(() => {
+                  const raw = (draftConfig.personalBudgetSubscriptionUrl ?? '').trim();
+                  if (!raw) {
+                    return 'Pega aquí tu enlace de suscripción mensual ($990 CLP) creado en tu cuenta de Mercado Pago.';
+                  }
+                  return /^https?:\/\//i.test(raw)
+                    ? 'Enlace válido listo para cobrar suscripción mensual de Presupuesto Personal.'
+                    : 'El enlace debe comenzar con https:// o http://';
+                })()}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Valor mensual CLP (Presupuesto Personal)
+                </label>
+                <input
+                  type="number"
+                  min={100}
+                  step="1"
+                  value={draftConfig.personalBudgetPriceClp ?? 990}
+                  onChange={(e) => {
+                    const nextVal = Math.max(0, Number(e.target.value) || 0);
+                    setDraftConfig({
+                      ...draftConfig,
+                      personalBudgetPriceClp: nextVal,
+                      personalBudgetPriceLabel:
+                        nextVal >= 100
+                          ? `$${Math.round(nextVal).toLocaleString('es-CL')} / mes`
+                          : draftConfig.personalBudgetPriceLabel,
+                    });
+                  }}
+                  className="boho-input w-full font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Etiqueta visible del precio
+                </label>
+                <input
+                  type="text"
+                  placeholder="$990 / mes"
+                  value={draftConfig.personalBudgetPriceLabel ?? '$990 / mes'}
+                  onChange={(e) =>
+                    setDraftConfig({
+                      ...draftConfig,
+                      personalBudgetPriceLabel: e.target.value,
+                    })
+                  }
+                  className="boho-input w-full"
+                />
+              </div>
             </div>
           </SolidCard>
 

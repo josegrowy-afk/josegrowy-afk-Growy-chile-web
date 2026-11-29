@@ -10,6 +10,21 @@ import {
   getWeightedMixEconomics,
   simulateWhatIf,
 } from './formulas.ts';
+import {
+  calculateDiscountedClp,
+  computePersonalBudgetNextDueDate,
+  getPersonalBudgetAccessStatus,
+  getPersonalBudgetPricing,
+  PERSONAL_BUDGET_PRICE_CLP,
+  PERSONAL_BUDGET_PRICE_LABEL,
+} from './subscription.ts';
+import {
+  buildComparisonRows,
+  GROWY_PRODUCTS,
+  PRECIO_ANUAL_EQUILIBRIO,
+  PRECIO_LITE_EXCEL,
+  recommendGrowyProduct,
+} from '../data/productsCatalog.ts';
 import type { BusinessWorkspace, FixedCost, ProductItem } from '../types/finance.ts';
 
 test('Calcula margen promedio y punto de equilibrio correctamente', () => {
@@ -169,6 +184,8 @@ test('Comparación Proyectado vs Real clasifica estado e interpreta desvío', ()
 });
 
 import {
+  ALLOWED_COUPON_DISCOUNTS,
+  MAX_BUSINESSES_PER_ACCOUNT,
   buildPaymentReminderNotification,
   buildReceiptNumber,
   computeAnnualDueDate,
@@ -176,6 +193,8 @@ import {
   computeNextCycleDueDate,
   formatCLPAmount,
   getSubscriptionStatus,
+  isAllowedCouponDiscount,
+  normalizeCouponCode,
 } from './subscription.ts';
 import {
   buildCollectReceivablePatch,
@@ -192,6 +211,12 @@ import {
 } from './smeIntelligence.ts';
 import { getCurrentYearMonth } from './formulas.ts';
 import type { UserProfile } from '../types/finance.ts';
+import {
+  copyMonthPlanToNext,
+  createDefaultWizardAnswers,
+  evaluatePersonalBudgetMonth,
+  generateInitialBudgetFromWizard,
+} from './personalBudget.ts';
 
 test('Calcula fechas de pago mensual (5, 15, 30) y ajusta febrero correctamente', () => {
   // Si activa el 10 de febrero y elige día 30, al menos 15 días -> 28 de febrero (20 días >= 15)
@@ -677,4 +702,221 @@ test('Formatea montos CLP de lanzamiento y genera folio único de comprobante', 
   assert.equal(buildReceiptNumber('mp-12345678', '2026-11-14T10:00:00Z'), 'GRW-2026-12345678');
   assert.equal(buildReceiptNumber('ab', '2026-01-05'), 'GRW-2026-00AB');
 });
+
+test('Aplica límite de 2 empresas en Equilibrio y descuentos válidos de cupones (50% y 15%)', () => {
+  assert.equal(MAX_BUSINESSES_PER_ACCOUNT, 2);
+  assert.deepEqual([...ALLOWED_COUPON_DISCOUNTS], [50, 15]);
+
+  assert.equal(normalizeCouponCode('  growy-50! '), 'GROWY-50');
+  assert.equal(isAllowedCouponDiscount(50), true);
+  assert.equal(isAllowedCouponDiscount(15), true);
+  assert.equal(isAllowedCouponDiscount(10), false);
+  assert.equal(isAllowedCouponDiscount(20), false);
+  assert.equal(isAllowedCouponDiscount(100), false);
+
+  const monthly50 = calculateDiscountedClp(5990, 50);
+  assert.equal(monthly50.subtotalClp, 5990);
+  assert.equal(monthly50.finalClp, 2995);
+  assert.equal(monthly50.discountClp, 2995);
+  assert.equal(monthly50.appliedDiscountPercent, 50);
+
+  const annual15 = calculateDiscountedClp(49990, 15);
+  assert.equal(annual15.subtotalClp, 49990);
+  assert.equal(annual15.finalClp, 42492);
+  assert.equal(annual15.discountClp, 7498);
+  assert.equal(annual15.appliedDiscountPercent, 15);
+
+  const excel50 = calculateDiscountedClp(4990, 50);
+  assert.equal(excel50.finalClp, 2495);
+  assert.equal(excel50.discountClp, 2495);
+
+  const floorCheck = calculateDiscountedClp(120, 50);
+  assert.equal(floorCheck.finalClp, 100);
+
+  const invalidDiscount = calculateDiscountedClp(5990, 25);
+  assert.equal(invalidDiscount.finalClp, 5990);
+  assert.equal(invalidDiscount.discountClp, 0);
+  assert.equal(invalidDiscount.appliedDiscountPercent, 0);
+});
+
+test('Presupuesto Personal: genera base conservadora, diagnóstico, alertas de retiro pyme y cierre de mes', () => {
+  const baseAnswers = createDefaultWizardAnswers();
+  const state = generateInitialBudgetFromWizard(
+    {
+      ...baseAnswers,
+      incomeOrigin: 'pyme_and_other',
+      pymePayMode: 'fixed',
+      pymeFixedAmount: 1000000,
+      extraIncomeKind: 'variable',
+      externalVariableAvg: 200000,
+      incomeVariability: 'moderate',
+      accountMixing: 'sometimes',
+      hasPersonalDebts: true,
+      debts: [
+        {
+          id: 'd-low',
+          name: 'Auto',
+          type: 'automotriz',
+          balance: 2000000,
+          monthlyPayment: 120000,
+          interestRatePercent: 12,
+        },
+        {
+          id: 'd-high',
+          name: 'Tarjeta',
+          type: 'tarjeta',
+          balance: 500000,
+          monthlyPayment: 60000,
+          interestRatePercent: 32,
+        },
+      ],
+      isPymeGuarantor: true,
+      pymeGuarantorAmount: 3000000,
+      emergencyMonthsCovered: 0,
+    },
+    '2026-11'
+  );
+
+  // Base = 1.000.000 fijo + 70% de 200.000 variable = 1.140.000
+  const plan = state.monthPlans['2026-11'];
+  assert.equal(plan.planningBaseIncome, 1140000);
+  assert.equal(state.diagnosis.strengths.length, 3);
+  assert.equal(state.diagnosis.alerts.length, 3);
+  assert.equal(state.diagnosis.accountSeparationAlertActive, true);
+  // Por deuda alta y colchón 0, sube el % destinado a Ahorro y Deudas por sobre 20%
+  assert.ok(plan.distribution.ahorroDeudasPct > 20);
+
+  // Al registrar un retiro variable de la pyme que excede el monto fijo ($1.000.000)
+  const withOverWithdrawal = {
+    ...state,
+    incomes: [
+      {
+        id: 'i1',
+        month: '2026-11',
+        date: '2026-11-05',
+        amount: 1000000,
+        group: 'fixed' as const,
+        type: 'fijo_pyme' as const,
+        source: 'Pyme',
+      },
+      {
+        id: 'i2',
+        month: '2026-11',
+        date: '2026-11-18',
+        amount: 250000,
+        group: 'variable' as const,
+        type: 'retiro_pyme' as const,
+        source: 'Pyme extra',
+      },
+    ],
+  };
+  const ev = evaluatePersonalBudgetMonth(withOverWithdrawal, '2026-11');
+  assert.equal(ev.pymeWithdrawalExcess, 250000);
+  assert.ok(
+    ev.alerts.some((a) => a.title.includes('Retiro fuera de tu monto fijo: afecta la caja de tu pyme'))
+  );
+  assert.ok(ev.alerts.some((a) => a.code === 'pyme_guarantor_risk'));
+  assert.equal(ev.highestRateDebt?.id, 'd-high');
+
+  const { targetMonth, nextState } = copyMonthPlanToNext(withOverWithdrawal, '2026-11');
+  assert.equal(targetMonth, '2026-12');
+  assert.ok(nextState.monthPlans['2026-12']);
+});
+
+test('Presupuesto Personal ($990 CLP / mes): acceso gratuito para admin, pago para usuarios y descuentos con cupón', () => {
+  assert.equal(PERSONAL_BUDGET_PRICE_CLP, 990);
+  assert.equal(PERSONAL_BUDGET_PRICE_LABEL, '$990 / mes');
+
+  const adminUser = {
+    uid: 'admin-1',
+    email: 'jose.growy@gmail.com',
+    displayName: 'Admin',
+    role: 'admin' as const,
+    accessStatus: 'active' as const,
+    paymentStatus: 'manual_admin' as const,
+  };
+  assert.equal(getPersonalBudgetAccessStatus(adminUser).hasAccess, true);
+  assert.equal(getPersonalBudgetAccessStatus(adminUser).isExemptAdmin, true);
+
+  const regularPending = {
+    uid: 'u-1',
+    email: 'creador@pyme.cl',
+    displayName: 'Creador',
+    role: 'user' as const,
+    accessStatus: 'active' as const,
+    paymentStatus: 'paid' as const,
+  };
+  assert.equal(getPersonalBudgetAccessStatus(regularPending).hasAccess, false);
+
+  const futureDue = computePersonalBudgetNextDueDate(undefined, new Date(2026, 10, 10));
+  assert.equal(futureDue, '2026-12-10');
+
+  const regularPaid = {
+    ...regularPending,
+    personalBudgetAccessStatus: 'active' as const,
+    personalBudgetNextPaymentDueAt: '2099-12-31',
+  };
+  assert.equal(getPersonalBudgetAccessStatus(regularPaid).hasAccess, true);
+
+  const regularExpired = {
+    ...regularPending,
+    personalBudgetAccessStatus: 'active' as const,
+    personalBudgetNextPaymentDueAt: '2020-01-01',
+  };
+  assert.equal(getPersonalBudgetAccessStatus(regularExpired).hasAccess, false);
+  assert.equal(getPersonalBudgetAccessStatus(regularExpired).isExpired, true);
+
+  const d15 = calculateDiscountedClp(990, 15);
+  assert.equal(d15.finalClp, 842);
+  const d50 = calculateDiscountedClp(990, 50);
+  assert.equal(d50.finalClp, 495);
+
+  const pbCfg = getPersonalBudgetPricing({
+    personalBudgetPriceClp: 990,
+    personalBudgetPriceLabel: '$990 / mes',
+    personalBudgetSubscriptionUrl: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=demo',
+  });
+  assert.equal(pbCfg.priceClp, 990);
+  assert.equal(pbCfg.priceLabel, '$990 / mes');
+  assert.equal(
+    pbCfg.subscriptionUrl,
+    'https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=demo'
+  );
+  const pbInvalid = getPersonalBudgetPricing({
+    personalBudgetSubscriptionUrl: 'javascript:alert(1)',
+  });
+  assert.equal(pbInvalid.subscriptionUrl, '');
+});
+
+test('Catálogo centralizado mantiene orden exacto de los 3 productos y el recomendador acierta', () => {
+  assert.equal(PRECIO_ANUAL_EQUILIBRIO, 0);
+  assert.equal(PRECIO_LITE_EXCEL, 4990);
+  assert.deepEqual(
+    GROWY_PRODUCTS.map((p) => p.id),
+    ['equilibrio', 'equilibrio-lite-excel', 'presupuesto-personal']
+  );
+
+  assert.equal(GROWY_PRODUCTS[0].ctaLabel, 'Suscribirme');
+  assert.equal(GROWY_PRODUCTS[1].ctaLabel, 'Comprar');
+  assert.equal(GROWY_PRODUCTS[2].ctaLabel, 'Suscribirme');
+
+  const matrix = buildComparisonRows();
+  assert.ok(matrix.length >= 8);
+
+  assert.equal(
+    recommendGrowyProduct({ format: 'app', payment: 'mensual', scope: 'empresa' })?.productId,
+    'equilibrio'
+  );
+  assert.equal(
+    recommendGrowyProduct({ format: 'excel', payment: 'unico', scope: 'empresa' })?.productId,
+    'equilibrio-lite-excel'
+  );
+  assert.equal(
+    recommendGrowyProduct({ format: 'app', payment: 'mensual', scope: 'personal' })?.productId,
+    'presupuesto-personal'
+  );
+});
+
+
+
 

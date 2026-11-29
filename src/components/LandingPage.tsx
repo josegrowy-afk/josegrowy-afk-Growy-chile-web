@@ -6,8 +6,10 @@ import {
   Calculator,
   Check,
   ChevronDown,
+  FileSpreadsheet,
   FileText,
   HelpCircle,
+  LayoutGrid,
   Lock,
   Mail,
   Paperclip,
@@ -21,20 +23,26 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
+  Wallet,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BLOG_POSTS, type BlogPost } from '../data/blogArticles';
 import {
+  formatCatalogClp,
+  GROWY_PRODUCTS,
+  PRECIO_ANUAL_EQUILIBRIO,
+  PRECIO_LITE_EXCEL,
+  type GrowyProductId,
+} from '../data/productsCatalog';
+import {
   createSupportTicket,
   DEFAULT_LANDING_CONTENT,
   trackFunnelStepOncePerSession,
+  verifyCartPaymentReturn,
   verifyExcelPaymentReturn,
 } from '../firebase/services';
-import {
-  calculatePlanComparisonFromConfig,
-  savePublicBreakEvenDraft,
-} from '../finance/phase1Insights';
+import { savePublicBreakEvenDraft } from '../finance/phase1Insights';
 import {
   buildFaqJsonLd,
   filterApprovedTestimonials,
@@ -81,12 +89,13 @@ import {
   StaggerItem,
   StaggerSection,
 } from './MotionPrimitives';
-import { EquilibrioProductMockup, ProductShowcaseCard } from './ProductShowcaseCard';
 import { PublicBreakEvenCalculator } from './PublicBreakEvenCalculator';
 import {
-  EquilibrioLiteExcelSection,
+  ExcelReturnStatusBanner,
   type ExcelReturnStatus,
 } from './EquilibrioLiteExcelSection';
+import { useCart } from './CartContext';
+import { CartButton } from './CartDrawer';
 
 interface LandingPageProps {
   config: AppConfig;
@@ -97,8 +106,9 @@ interface LandingPageProps {
   onLoginClick: () => void;
   authLoading: boolean;
   authError: string | null;
-  onCheckoutPlan?: (planType: 'monthly' | 'annual') => Promise<void> | void;
-  checkoutLoadingPlan?: 'monthly' | 'annual' | null;
+  onOpenProductsPage: (focusProductId?: GrowyProductId) => void;
+  initialSectionHash?: string | null;
+  onClearInitialSectionHash?: () => void;
 }
 
 const FAQ_CAT_LABELS: Record<FaqCategory | 'all', string> = {
@@ -151,8 +161,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onLoginClick,
   authLoading,
   authError,
-  onCheckoutPlan,
-  checkoutLoadingPlan = null,
+  onOpenProductsPage,
+  initialSectionHash,
+  onClearInitialSectionHash,
 }) => {
   const lc = useMemo(
     () => ({
@@ -162,10 +173,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     [config.landingContent]
   );
 
-  const planSummary = useMemo(
-    () => calculatePlanComparisonFromConfig(config),
-    [config]
-  );
+  useEffect(() => {
+    if (!initialSectionHash) return;
+    const id = initialSectionHash.replace(/^#/, '');
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      onClearInitialSectionHash?.();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [initialSectionHash, onClearInitialSectionHash]);
 
   // FAQ state
   const [faqQuery, setFaqQuery] = useState('');
@@ -204,6 +220,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | 'excel_license' | null>(null);
   const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPost | null>(null);
   const [excelReturnStatus, setExcelReturnStatus] = useState<ExcelReturnStatus | null>(null);
+  const { clearCart } = useCart();
 
   const heroChecks = useMemo(() => splitLines(lc.heroChecks), [lc.heroChecks]);
   const painPointsList = useMemo(() => splitLines(lc.painPoints), [lc.painPoints]);
@@ -221,11 +238,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const importancePoints = useMemo(
     () => splitLines(lc.breakevenImportancePoints),
     [lc.breakevenImportancePoints]
-  );
-
-  const equilibrioFeatures = useMemo(
-    () => splitLines(lc.equilibrioFeatures),
-    [lc.equilibrioFeatures]
   );
 
   const creatorParagraphs = useMemo(() => splitParagraphs(lc.creatorBio), [lc.creatorBio]);
@@ -268,10 +280,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         });
       })
       .finally(() => {
-        const cleanUrl = `${window.location.pathname}#equilibrio-lite-excel`;
-        window.history.replaceState({}, document.title, cleanUrl);
+        window.history.replaceState({}, document.title, window.location.pathname);
       });
   }, []);
+
+  // Verificación al volver de Mercado Pago tras compra desde Carrito sin login (ej. solo Equilibrio Lite Excel)
+  useEffect(() => {
+    if (isSignedIn) return;
+    const params = new URLSearchParams(window.location.search);
+    const cartOrderId = params.get('cart_order');
+    if (!cartOrderId) return;
+
+    const paymentId = params.get('payment_id') || params.get('collection_id') || undefined;
+
+    setExcelReturnStatus({
+      loading: true,
+      message: 'Confirmando el pago de tu carrito con Mercado Pago...',
+    });
+
+    verifyCartPaymentReturn({ orderId: cartOrderId, paymentId })
+      .then((res) => {
+        if (res.ok) {
+          clearCart();
+        }
+        setExcelReturnStatus({
+          loading: false,
+          ok: res.ok && (res.excelDelivered || !res.hasExcel),
+          status: res.status,
+          licenseId: res.licenseId,
+          message: res.message,
+        });
+      })
+      .catch(() => {
+        setExcelReturnStatus({
+          loading: false,
+          ok: false,
+          message:
+            'No pudimos confirmar tu pago en este momento. Si ya pagaste, revisa tu correo o escríbenos desde Contacto.',
+        });
+      })
+      .finally(() => {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      });
+  }, [isSignedIn, clearCart]);
 
   // 4.4 SEO dinámico: FAQPage JSON-LD construido únicamente desde FAQs publicadas
   useEffect(() => {
@@ -414,16 +465,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     () => [
       {
         id: 'plataforma',
-        label: 'Plataforma',
+        label: 'Inicio',
         shortLabel: 'Inicio',
         href: '#que-es-growy',
         icon: <Sparkles className="w-4 h-4" />,
       },
       {
-        id: 'equilibrio',
-        label: 'Equilibrio',
-        shortLabel: 'Equilibrio',
-        href: '#equilibrio',
+        id: 'productos',
+        label: 'Productos',
+        shortLabel: 'Productos',
+        icon: <LayoutGrid className="w-4 h-4" />,
+        onClick: () => onOpenProductsPage(),
       },
       {
         id: 'cimientos',
@@ -453,21 +505,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         icon: <HelpCircle className="w-4 h-4" />,
       },
     ],
-    []
+    [onOpenProductsPage]
   );
 
-  // Ítems del dock móvil (2 izquierda + centro Equilibrio + 2 derecha)
+  // Ítems del dock móvil (Inicio, Productos, [Centro Productos], Cimientos, Dudas)
   const mobileDockItems = useMemo(
-    () => [navItems[0], navItems[2], navItems[4], navItems[5]],
+    () => [navItems[0], navItems[1], navItems[2], navItems[5]],
     [navItems]
   );
 
   const heroChips: HeroBannerChip[] = useMemo(
     () => [
       {
-        id: 'equilibrio',
-        label: `${lc.heroPrimaryCta}`,
-        href: '#equilibrio',
+        id: 'productos',
+        label: 'Ver *Productos*',
+        onClick: () => onOpenProductsPage(),
         variant: 'navy',
       },
       {
@@ -483,28 +535,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         variant: 'lilac',
       },
     ],
-    [lc.heroPrimaryCta]
+    [onOpenProductsPage]
   );
 
   return (
     <div id="inicio" className="relative min-h-screen flex flex-col">
       <BackdropBlobs />
 
-      {/* NAVEGACIÓN FLOTANTE EN PÍLDORA (escritorio superior + dock móvil inferior con Equilibrio) */}
+      {/* NAVEGACIÓN FLOTANTE EN PÍLDORA (escritorio superior + dock móvil inferior con ítem único Productos) */}
       <FloatingNav
         items={navItems}
         mobileItems={mobileDockItems}
         logoHref="#inicio"
         isDark={isDark}
         onToggleTheme={onToggleTheme}
+        extraRightSlot={<CartButton />}
+        mobileExtraRightSlot={<CartButton compact />}
         primaryAction={{
           label: isSignedIn ? 'Ir a mi cuenta' : authLoading ? 'Conectando...' : 'Entrar',
           onClick: authLoading ? undefined : onLoginClick,
         }}
-        onCenterMobileClick={() => {
-          document.getElementById('equilibrio')?.scrollIntoView({ behavior: 'smooth' });
-        }}
-        centerMobileLabel="Ir a Equilibrio"
+        onCenterMobileClick={() => onOpenProductsPage()}
+        centerMobileLabel="Ver Productos"
         className="pt-3 relative z-40"
       />
 
@@ -556,45 +608,91 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             }
           />
 
-          {/* Tira de productos: solo 01 · Equilibrio disponible ahora; 02 y 03 siguen en Próximamente */}
-          <GlassCard radius="lg" className="p-4 sm:p-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-              <a
-                href="#equilibrio"
-                className="lg:col-span-6 flex items-center justify-between gap-3 px-5 py-4 rounded-[24px] bg-[var(--pos-soft)] hover:opacity-95 border border-[var(--pos-border)] transition-all group"
+          {excelReturnStatus && (
+            <ExcelReturnStatusBanner
+              returnStatus={excelReturnStatus}
+              onDismissReturnStatus={() => setExcelReturnStatus(null)}
+            />
+          )}
+
+          {/* Accesos resumidos a los 3 productos en el orden exacto -> llevan a la página Productos */}
+          <GlassCard radius="lg" className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.05em] text-[var(--sec-text)]">
+                  Herramientas Growy en CLP
+                </p>
+                <h2 className="font-display text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
+                  Tres herramientas diseñadas para tu pyme y tus finanzas personales
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenProductsPage()}
+                className="min-h-[40px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <EquilibrioProductIcon size="sm" />
-                  <div className="min-w-0">
-                    <p className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
-                      01 · Equilibrio
-                    </p>
-                    <p className="text-xs font-medium text-[var(--pos-text)] mt-0.5 font-mono tabular-nums">
-                      Disponible ahora · {planSummary.monthlyPriceFormatted}/mes o{' '}
-                      {planSummary.annualPriceFormatted}/año
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[var(--text-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" />
-              </a>
+                <span>Ver página Productos</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-              <div className="lg:col-span-3 px-4 py-3.5 rounded-[24px] border border-dashed border-[var(--sec-border)] bg-[var(--sec-soft)]/60 flex flex-col justify-center">
-                <p className="font-display text-xs font-extrabold text-[var(--sec-text)]">
-                  02 · Próximamente
-                </p>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Innovación y creatividad
-                </p>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              {GROWY_PRODUCTS.map((product) => {
+                const summaryPrice =
+                  product.id === 'equilibrio'
+                    ? `${formatCatalogClp(product.monthlyPriceClp ?? 5990)} / mes${
+                        PRECIO_ANUAL_EQUILIBRIO > 0
+                          ? ` · ${formatCatalogClp(PRECIO_ANUAL_EQUILIBRIO)} / año`
+                          : ''
+                      }`
+                    : product.id === 'equilibrio-lite-excel'
+                      ? `${formatCatalogClp(PRECIO_LITE_EXCEL)} pago único`
+                      : `${formatCatalogClp(product.monthlyPriceClp ?? 990)} / mes`;
 
-              <div className="lg:col-span-3 px-4 py-3.5 rounded-[24px] border border-dashed border-[var(--sec-border)] bg-[var(--sec-soft)]/60 flex flex-col justify-center">
-                <p className="font-display text-xs font-extrabold text-[var(--sec-text)]">
-                  03 · Próximamente
-                </p>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Automatización de procesos
-                </p>
-              </div>
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => onOpenProductsPage(product.id)}
+                    className="p-4 sm:p-5 rounded-[24px] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)]/50 border border-[var(--border-hairline)] flex flex-col justify-between gap-3 text-left transition-colors cursor-pointer group h-full"
+                  >
+                    <div className="space-y-2.5">
+                      <p className="text-[11px] font-bold text-[var(--sec-text)]">
+                        {product.formatLabel} · {product.paymentTypeLabel}
+                      </p>
+                      <div className="flex items-start gap-3">
+                        {product.id === 'equilibrio' ? (
+                          <EquilibrioProductIcon size="sm" />
+                        ) : product.id === 'equilibrio-lite-excel' ? (
+                          <span className="w-10 h-10 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center text-[var(--pos-text)] shrink-0">
+                            <FileSpreadsheet className="w-5 h-5" />
+                          </span>
+                        ) : (
+                          <span className="w-10 h-10 rounded-2xl bg-[var(--sec-soft)] border border-[var(--sec-border)] flex items-center justify-center text-[var(--sec-text)] shrink-0">
+                            <Wallet className="w-5 h-5" />
+                          </span>
+                        )}
+                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)] leading-snug">
+                          {product.name}
+                        </h3>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
+                        {product.oneLineDescription}
+                      </p>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
+                      <span className="font-mono tabular-nums text-xs font-extrabold text-[var(--text-primary)]">
+                        {summaryPrice}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-strong)] group-hover:translate-x-0.5 transition-transform shrink-0">
+                        <span>Ver en Productos</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </GlassCard>
         </section>
@@ -672,17 +770,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     label="Probar *ejemplo*"
                     href="#punto-de-equilibrio"
                   />
-                  <a
-                    href="#equilibrio"
+                  <button
+                    type="button"
+                    onClick={() => onOpenProductsPage()}
                     style={{
                       backgroundColor: 'var(--btn-navy-bg)',
                       color: 'var(--btn-navy-text)',
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-full hover:opacity-92 text-xs sm:text-sm font-bold transition-opacity whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-full hover:opacity-92 text-xs sm:text-sm font-bold transition-opacity whitespace-nowrap cursor-pointer"
                   >
-                    <span>Conocer Equilibrio</span>
+                    <span>Ver Productos</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </a>
+                  </button>
                 </div>
               </div>
 
@@ -950,68 +1049,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* 5. NUESTRO PRIMER PRODUCTO: EQUILIBRIO */}
-        <section
-          id="equilibrio"
-          className="py-16 sm:py-22 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 scroll-mt-24"
-        >
+        {/* 5. ACCESO DIRECTO AL CATÁLOGO DE PRODUCTOS */}
+        <section className="py-14 sm:py-18 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
-            <ProductShowcaseCard
-              eyebrow={lc.equilibrioEyebrow}
-              title={lc.equilibrioTitle}
-              subtitle={lc.equilibrioSubtitle}
-              features={equilibrioFeatures}
-              priceLabel={config.priceLabel || `${planSummary.monthlyPriceFormatted} / mes`}
-              priceNote={config.currencyNote}
-              ctaLabel={lc.equilibrioCtaLabel}
-              paymentUrl={config.paymentUrl}
-              annualPriceLabel={`${planSummary.annualPriceFormatted} / año`}
-              annualPriceNote={planSummary.anchorComparisonText}
-              annualCtaLabel={`Plan anual (${planSummary.annualPriceFormatted} / año)`}
-              annualPaymentUrl={config.annualPaymentUrl || config.paymentUrl}
-              annualBadgeLabel={planSummary.annualHighlightBadge}
-              priceComparisonText={lc.priceComparisonText}
-              refundGuaranteeText={config.refundGuaranteeText}
-              trustNote={lc.equilibrioTrustNote}
-              onPaymentCtaClick={(planType) =>
-                trackFunnelStepOncePerSession('payment', { source: 'landing', planType })
-              }
-              onCheckoutPlan={(planType) => {
-                if (isSignedIn && onCheckoutPlan) {
-                  void onCheckoutPlan(planType);
-                  return;
-                }
-                try {
-                  sessionStorage.setItem('growy_pending_checkout_plan', planType);
-                } catch {
-                  // Ignorar si sessionStorage no está disponible
-                }
-                onLoginClick();
-              }}
-              checkoutLoadingPlan={checkoutLoadingPlan}
-              icon={<EquilibrioProductIcon size="lg" />}
-              secondaryAction={{
-                label: isSignedIn
-                  ? 'Abrir mi panel'
-                  : authLoading
-                    ? 'Conectando...'
-                    : 'Ya tengo acceso · Entrar',
-                onClick: onLoginClick,
-                disabled: authLoading,
-              }}
-              mockupSlot={<EquilibrioProductMockup />}
-            />
+            <GlassCard
+              radius="lg"
+              className="p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+            >
+              <div className="space-y-2 max-w-2xl">
+                <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                  Catálogo completo Growy
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                  <EditorialText text="Elige la *herramienta* que necesitas" />
+                </h2>
+                <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
+                  Compara en un solo lugar Equilibrio, Equilibrio Lite Excel y Presupuesto Personal para Creadores de Grandes Ideas, revisa su tabla comparativa y responde nuestro selector rápido.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenProductsPage()}
+                style={{
+                  backgroundColor: 'var(--btn-navy-bg)',
+                  color: 'var(--btn-navy-text)',
+                }}
+                className="min-h-[48px] px-7 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+              >
+                <LayoutGrid className="w-4 h-4 shrink-0" />
+                <span>Explorar Productos</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </GlassCard>
           </ScrollReveal>
         </section>
-
-        {/* 5A-EXCEL. PRODUCTO DE ENTRADA: EQUILIBRIO LITE EXCEL (PAGO ÚNICO) */}
-        <EquilibrioLiteExcelSection
-          config={config}
-          returnStatus={excelReturnStatus}
-          onDismissReturnStatus={() => setExcelReturnStatus(null)}
-          onOpenLicenseTerms={() => setLegalModal('excel_license')}
-          onOpenPrivacy={() => setLegalModal('privacy')}
-        />
 
         {/* 5B. PRIVACIDAD DE TUS DATOS Y SOPORTE HUMANO (4.1) */}
         <section
@@ -1454,17 +1525,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {lc.closingSubtitle}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3.5 pt-1">
-                <a
-                  href="#equilibrio"
+                <button
+                  type="button"
+                  onClick={() => onOpenProductsPage()}
                   style={{
                     backgroundColor: 'var(--btn-navy-bg)',
                     color: 'var(--btn-navy-text)',
                   }}
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-full hover:opacity-92 text-sm font-bold transition-opacity whitespace-nowrap shadow-xs"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-full hover:opacity-92 text-sm font-bold transition-opacity whitespace-nowrap shadow-xs cursor-pointer"
                 >
-                  <span>{lc.closingCtaLabel}</span>
+                  <span>Ver Productos</span>
                   <ArrowRight className="w-4 h-4" />
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={onLoginClick}

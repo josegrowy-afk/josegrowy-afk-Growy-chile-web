@@ -32,6 +32,7 @@ interface FloatingNavProps {
   isDark?: boolean;
   onToggleTheme?: () => void;
   extraRightSlot?: React.ReactNode;
+  mobileExtraRightSlot?: React.ReactNode;
   /** En el showroom de desarrollo permite mostrar la barra en línea sin `position: fixed`. */
   inlinePreview?: boolean;
   maxWidthClass?: string;
@@ -51,6 +52,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   isDark = false,
   onToggleTheme,
   extraRightSlot,
+  mobileExtraRightSlot,
   inlinePreview = false,
   maxWidthClass = 'max-w-6xl',
   className = '',
@@ -94,14 +96,16 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   };
 
   const renderMobileItem = (item: FloatingNavItem) => {
-    const baseClass = `min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-2 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
+    const baseClass = `w-full max-w-full min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 sm:px-2 rounded-full text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
       item.active ? 'text-[var(--accent-strong)]' : 'text-[var(--text-secondary)]'
     }`;
 
     const content = (
       <>
         {item.icon && <span className="shrink-0">{item.icon}</span>}
-        <span className="truncate max-w-[66px]">{item.shortLabel || item.label}</span>
+        <span className="block w-full truncate text-center leading-tight">
+          {item.shortLabel || item.label}
+        </span>
       </>
     );
 
@@ -238,15 +242,15 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
         <div
           className={`${
             inlinePreview ? '' : 'sticky top-2 z-40'
-          } px-3`}
+          } px-2 sm:px-3`}
         >
-          <div className="growy-nav-pill rounded-full px-3.5 py-1.5 flex items-center justify-between gap-2">
+          <div className="growy-nav-pill rounded-full px-2 sm:px-3.5 py-1.5 flex items-center justify-between gap-1 sm:gap-2 min-w-0">
             {logoHref ? (
               <a
                 href={logoHref}
                 onClick={onLogoClick}
                 aria-label="GROWy. Inicio"
-                className="inline-flex items-center min-h-[40px] px-1"
+                className="inline-flex items-center min-h-[40px] px-1 shrink-0"
               >
                 <GrowyLogoMark size="sm" />
               </a>
@@ -255,18 +259,19 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 type="button"
                 onClick={onLogoClick}
                 aria-label="GROWy. Inicio"
-                className="inline-flex items-center min-h-[40px] px-1 cursor-pointer"
+                className="inline-flex items-center min-h-[40px] px-1 shrink-0 cursor-pointer"
               >
                 <GrowyLogoMark size="sm" />
               </button>
             )}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink">
+              {mobileExtraRightSlot}
               {onToggleTheme && (
                 <button
                   type="button"
                   onClick={onToggleTheme}
                   aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                  className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center hover:bg-[var(--bg-soft)] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] rounded-full flex items-center justify-center hover:bg-[var(--bg-soft)] shrink-0 cursor-pointer"
                 >
                   {isDark ? (
                     <Sun className="w-4 h-4 text-[var(--gold-motif)]" />
@@ -280,14 +285,14 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                   type="button"
                   onClick={primaryAction.onClick}
                   style={primaryButtonStyle}
-                  className="min-h-[40px] px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap min-w-0 max-w-[126px] sm:max-w-none cursor-pointer"
                 >
                   {primaryAction.avatarInitials && (
-                    <span className="w-5 h-5 rounded-full bg-[var(--accent-coral)] text-[var(--navy-ink)] text-[10px] font-extrabold inline-flex items-center justify-center">
+                    <span className="w-5 h-5 rounded-full bg-[var(--accent-coral)] text-[var(--navy-ink)] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">
                       {primaryAction.avatarInitials}
                     </span>
                   )}
-                  <span>{primaryAction.label}</span>
+                  <span className="truncate">{primaryAction.label}</span>
                 </button>
               )}
             </div>
@@ -297,35 +302,35 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
         <nav
           aria-label="Navegación móvil"
           className={`${
-            inlinePreview ? 'mx-3' : 'fixed bottom-3 left-3 right-3 z-40'
+            inlinePreview ? 'mx-2 sm:mx-3' : 'fixed bottom-2.5 left-2 right-2 sm:bottom-3 sm:left-3 sm:right-3 z-40'
           }`}
         >
-          <div className="growy-nav-pill rounded-full px-2 py-1.5 grid grid-cols-5 items-center gap-1">
-            <div className="flex items-center justify-center">
+          <div className="growy-nav-pill rounded-full px-1.5 sm:px-2.5 py-1.5 grid grid-cols-5 items-center gap-0.5 sm:gap-1">
+            <div className="flex items-center justify-center min-w-0">
               {leftMobileItems[0] && renderMobileItem(leftMobileItems[0])}
             </div>
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center min-w-0">
               {leftMobileItems[1] && renderMobileItem(leftMobileItems[1])}
             </div>
 
             {/* Botón central azul noche con ícono oficial de Equilibrio */}
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center min-w-0">
               <button
                 type="button"
                 onClick={onCenterMobileClick}
                 aria-label={centerMobileLabel}
                 aria-pressed={centerMobileActive || undefined}
                 style={primaryButtonStyle}
-                className="w-12 h-12 rounded-full flex items-center justify-center shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ring-2 ring-[var(--bg-surface)]"
+                className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-full flex items-center justify-center shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ring-2 ring-[var(--bg-surface)]"
               >
                 <EquilibrioProductIcon size="xs" />
               </button>
             </div>
 
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center min-w-0">
               {rightMobileItems[0] && renderMobileItem(rightMobileItems[0])}
             </div>
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center min-w-0">
               {rightMobileItems[1] && renderMobileItem(rightMobileItems[1])}
             </div>
           </div>

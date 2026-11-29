@@ -6,15 +6,23 @@ import {
   KeyRound,
   LogOut,
   RefreshCw,
+  ShoppingBag,
   Sparkles,
+  Tag,
+  Wallet,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { calculatePlanComparisonFromConfig } from '../finance/phase1Insights';
 import {
   BILLING_DAY_OPTIONS,
+  calculateDiscountedClp,
   computeAnnualDueDate,
   computeInitialNextDueDate,
+  formatClp,
   formatISODateSpanish,
+  getPersonalBudgetAccessStatus,
+  getPersonalBudgetPricing,
+  normalizeCouponCode,
 } from '../finance/subscription';
 import {
   createEquilibrioCheckoutSession,
@@ -23,8 +31,16 @@ import {
   setUserBillingDay,
   setUserPlanPreference,
   trackFunnelStepOncePerSession,
+  validateDiscountCoupon,
 } from '../firebase/services';
-import type { AppConfig, BillingDay, PlanType, UserProfile } from '../types/finance';
+import type {
+  AppConfig,
+  BillingDay,
+  DiscountPercent,
+  PlanType,
+  UserProfile,
+} from '../types/finance';
+import { useCart } from './CartContext';
 import { EquilibrioProductIcon, GrowyLogoMark } from './GrowyMotifs';
 import { GROWY_EASE } from './MotionPrimitives';
 import { ProblemReportPanel } from './ProblemReportPanel';
@@ -36,6 +52,7 @@ interface PendingAccessViewProps {
   isExpired?: boolean;
   mpVerificationNotice?: string | null;
   onSignOut: () => void;
+  onOpenPersonalBudget?: () => void;
 }
 
 export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
@@ -44,6 +61,7 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
   isExpired = false,
   mpVerificationNotice = null,
   onSignOut,
+  onOpenPersonalBudget,
 }) => {
   const [planChoice, setPlanChoice] = useState<PlanType>(() => {
     try {
@@ -70,12 +88,70 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
   const [mpAutoBusy, setMpAutoBusy] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState<PlanType | null>(null);
   const [mpAutoNotice, setMpAutoNotice] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPercent: DiscountPercent;
+  } | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const { addItem, openCart } = useCart();
 
   const isRevoked = profile.accessStatus === 'revoked';
   const wasAnnualPlan = profile.planType === 'annual';
   const hasSavedBillingDay =
     profile.billingDay === 5 || profile.billingDay === 15 || profile.billingDay === 30;
   const planSummary = useMemo(() => calculatePlanComparisonFromConfig(config), [config]);
+  const monthlyDiscounted = useMemo(
+    () => calculateDiscountedClp(planSummary.monthlyPriceClp, appliedCoupon?.discountPercent),
+    [planSummary.monthlyPriceClp, appliedCoupon?.discountPercent]
+  );
+  const annualDiscounted = useMemo(
+    () => calculateDiscountedClp(planSummary.annualPriceClp, appliedCoupon?.discountPercent),
+    [planSummary.annualPriceClp, appliedCoupon?.discountPercent]
+  );
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = normalizeCouponCode(couponInput);
+    if (!clean) {
+      setCouponFeedback({ type: 'err', text: 'Escribe tu código de cupón.' });
+      return;
+    }
+    setCouponBusy(true);
+    setCouponFeedback(null);
+    setMpAutoNotice(null);
+    try {
+      const res = await validateDiscountCoupon(clean);
+      if (!res.valid || !res.coupon) {
+        setCouponFeedback({
+          type: 'err',
+          text: res.message || 'Ese cupón no es válido o está desactivado.',
+        });
+        return;
+      }
+      setAppliedCoupon({
+        code: res.coupon.code,
+        discountPercent: res.coupon.discountPercent,
+      });
+      setCouponInput('');
+      setCouponFeedback({
+        type: 'ok',
+        text: `Cupón ${res.coupon.code} activado (-${res.coupon.discountPercent}% de descuento).`,
+      });
+    } catch {
+      setCouponFeedback({
+        type: 'err',
+        text: 'No pudimos validar tu cupón en este momento.',
+      });
+    } finally {
+      setCouponBusy(false);
+    }
+  };
 
   const handleCheckoutPlan = async (targetPlan: PlanType) => {
     void trackFunnelStepOncePerSession('payment', {
@@ -89,11 +165,16 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
         profile,
         planType: targetPlan,
         appConfig: config,
+        couponCode: appliedCoupon?.code,
       });
       setMpAutoNotice(res.message);
       if (res.checkoutUrl && typeof window !== 'undefined') {
         window.location.assign(res.checkoutUrl);
       }
+    } catch (err) {
+      setMpAutoNotice(
+        err instanceof Error ? err.message : 'No pudimos iniciar tu pago en Mercado Pago.'
+      );
     } finally {
       setCheckoutBusy(null);
     }
@@ -272,6 +353,39 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
               : config.welcomeMessage}
         </p>
 
+        {onOpenPersonalBudget && (() => {
+          const pbStatus = getPersonalBudgetAccessStatus(profile);
+          const pbPricing = getPersonalBudgetPricing(config);
+          return (
+            <div className="p-4 rounded-[22px] bg-[var(--sec-soft)] border border-[var(--sec-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-bold text-[var(--sec-text)] inline-flex items-center gap-1.5">
+                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {pbStatus.hasAccess
+                      ? pbStatus.isExemptAdmin || pbStatus.isComplimentary
+                        ? 'Producto 02 · Acceso incluido'
+                        : `Producto 02 · Suscripción activa`
+                      : `Producto 02 · ${pbPricing.priceLabel}`}
+                  </span>
+                </p>
+                <p className="text-xs text-[var(--text-primary)] font-semibold">
+                  Presupuesto Personal para Creadores de Grandes Ideas
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPersonalBudget}
+                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                className="min-h-[40px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-92 transition-opacity"
+              >
+                <span>{pbStatus.hasAccess ? 'Abrir módulo' : `Suscribirme (${pbPricing.priceLabel})`}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+
         {!isRevoked && (
           <>
             {/* SELECTOR DE MODALIDAD: MENSUAL VS ANUAL DESDE APPCONFIG */}
@@ -362,6 +476,85 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
               </div>
             </div>
 
+            {/* CUPÓN DE DESCUENTO (50% O 15%) Y CARRITO */}
+            <div className="p-4 rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                  <Tag className="w-3.5 h-3.5 text-[var(--accent-strong)]" />
+                  <span>¿Tienes un cupón de descuento?</span>
+                </span>
+                <div className="flex items-center gap-3">
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponFeedback(null);
+                      }}
+                      className="text-xs font-semibold text-[var(--danger-text)] hover:underline cursor-pointer"
+                    >
+                      Quitar cupón
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addItem(planChoice === 'annual' ? 'equilibrio_annual' : 'equilibrio_monthly');
+                      openCart();
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--sec-text)] hover:underline cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Abrir carrito</span>
+                  </button>
+                </div>
+              </div>
+
+              {appliedCoupon ? (
+                <div className="p-3 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-extrabold text-[var(--pos-text)]">
+                    {appliedCoupon.code} · -{appliedCoupon.discountPercent}% dcto
+                  </span>
+                  <span className="font-mono tabular-nums font-bold text-[var(--text-primary)]">
+                    Mensual: {formatClp(monthlyDiscounted.finalClp)} · Anual:{' '}
+                    {formatClp(annualDiscounted.finalClp)}
+                  </span>
+                </div>
+              ) : (
+                <form onSubmit={handleApplyCoupon} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      setCouponFeedback(null);
+                    }}
+                    placeholder="Ingresa tu cupón de descuento"
+                    className="boho-input flex-1 font-mono uppercase text-xs !py-2 !min-h-[40px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={couponBusy}
+                    className="min-h-[40px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  >
+                    {couponBusy ? 'Validando...' : 'Activar cupón'}
+                  </button>
+                </form>
+              )}
+
+              {couponFeedback && (
+                <p
+                  className={`text-xs font-semibold ${
+                    couponFeedback.type === 'ok'
+                      ? 'text-[var(--pos-text)]'
+                      : 'text-[var(--danger-text)]'
+                  }`}
+                >
+                  {couponFeedback.text}
+                </p>
+              )}
+            </div>
+
             {planChoice === 'annual' ? (
               /* FLUJO OFERTA ANUAL (PAGO ÚNICO 12 MESES, SIN COBRO MENSUAL) */
               <div className="p-5 rounded-[24px] bg-[var(--pos-soft)] border border-[var(--pos-border)] space-y-3.5">
@@ -419,7 +612,7 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  {config.mpRecurringEnabled !== false && (
+                  {config.mpRecurringEnabled !== false && !appliedCoupon && (
                     <button
                       type="button"
                       disabled={mpAutoBusy}
@@ -440,7 +633,9 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                     <span>
                       {checkoutBusy === 'annual'
                         ? 'Abriendo pago...'
-                        : `Pagar Plan Anual (${planSummary.annualPriceFormatted})`}
+                        : appliedCoupon
+                          ? `Pagar Plan Anual (${formatClp(annualDiscounted.finalClp)})`
+                          : `Pagar Plan Anual (${planSummary.annualPriceFormatted})`}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -580,7 +775,7 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                     <strong>{profile.email}</strong>.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2.5">
-                    {config.mpRecurringEnabled !== false && (
+                    {config.mpRecurringEnabled !== false && !appliedCoupon && (
                       <button
                         type="button"
                         disabled={mpAutoBusy}
@@ -606,7 +801,9 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                       <span>
                         {checkoutBusy === 'monthly'
                           ? 'Abriendo pago...'
-                          : `Pagar Plan Mensual (${planSummary.monthlyPriceFormatted}/mes)`}
+                          : appliedCoupon
+                            ? `Pagar Plan Mensual (${formatClp(monthlyDiscounted.finalClp)})`
+                            : `Pagar Plan Mensual (${planSummary.monthlyPriceFormatted}/mes)`}
                       </span>
                       <ArrowRight className="w-4 h-4" />
                     </button>

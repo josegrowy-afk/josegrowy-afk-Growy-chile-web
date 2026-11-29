@@ -20,6 +20,8 @@ export interface ExcelOrderDoc {
   email: string;
   status: ExcelOrderStatus;
   amountCLP: number;
+  couponCode?: string;
+  discountPercent?: 15 | 50;
   paymentReference?: string;
   licenseId: string;
   termsAcceptedAt: string;
@@ -57,7 +59,7 @@ let cachedDb: Firestore | null = null;
 let cachedAuth: Auth | null = null;
 let cachedConfig: AppletFirebaseConfig | null = null;
 
-function readAppletConfig(): AppletFirebaseConfig {
+export function readAppletConfig(): AppletFirebaseConfig {
   if (cachedConfig) return cachedConfig;
   try {
     const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
@@ -157,7 +159,7 @@ export function extractClientIp(req: Request): string {
 
 export function checkIpRateLimit(
   req: Request,
-  bucket: 'create' | 'verify' | 'download',
+  bucket: 'create' | 'pb_create' | 'verify' | 'download' | 'coupon_validate' | 'cart_checkout',
   maxRequests: number,
   windowMs: number
 ): { allowed: boolean; retryAfterSec: number } {
@@ -460,7 +462,7 @@ export function getPublicAppBaseUrl(req?: Request): string {
       return `${proto}://${host}`;
     }
   }
-  return 'https://growychile.cl';
+  return 'https://www.growychile.cl';
 }
 
 async function sendDeliveryEmailWithResend(params: {

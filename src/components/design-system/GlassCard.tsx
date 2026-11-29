@@ -7,6 +7,7 @@ interface CardProps {
   interactive?: boolean;
   as?: 'div' | 'section' | 'article';
   id?: string;
+  onClick?: React.MouseEventHandler<HTMLElement>;
 }
 
 export const GlassCard: React.FC<CardProps> = ({
@@ -16,12 +17,13 @@ export const GlassCard: React.FC<CardProps> = ({
   interactive = false,
   as = 'div',
   id,
+  onClick,
 }) => {
   const Tag = as;
   const radiusClass = radius === 'lg' ? 'growy-glass-lg' : '';
   const hoverClass = interactive ? 'hover:-translate-y-0.5' : '';
   return (
-    <Tag id={id} className={`growy-glass ${radiusClass} ${hoverClass} ${className}`}>
+    <Tag id={id} onClick={onClick} className={`growy-glass ${radiusClass} ${hoverClass} ${className}`}>
       {children}
     </Tag>
   );
@@ -34,12 +36,13 @@ export const SolidCard: React.FC<CardProps> = ({
   interactive = false,
   as = 'div',
   id,
+  onClick,
 }) => {
   const Tag = as;
   const radiusClass = radius === 'lg' ? 'growy-glass-lg' : '';
   const hoverClass = interactive ? 'hover:-translate-y-0.5' : '';
   return (
-    <Tag id={id} className={`growy-solid ${radiusClass} ${hoverClass} ${className}`}>
+    <Tag id={id} onClick={onClick} className={`growy-solid ${radiusClass} ${hoverClass} ${className}`}>
       {children}
     </Tag>
   );
