@@ -680,7 +680,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
 
       {/* 3.3 IMPORTACIÓN DE VENTAS POR CSV CON VISTA PREVIA Y VALIDACIÓN */}
       {showCsvImport && (
-        <SolidCard as="section" className="p-6 space-y-4 border-2 border-[var(--sec-border)]">
+        <SolidCard as="section" floatingGlow className="p-6 space-y-4 border border-[var(--sec-border)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -809,7 +809,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
       )}
 
       {/* 3.1 CIERRE DE MES GUIADO */}
-      <SolidCard as="section" className="p-5 sm:p-6 space-y-4">
+      <SolidCard as="section" floatingGlow className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[var(--sec-soft)] flex items-center justify-center shrink-0">
@@ -910,7 +910,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
 
       {/* Tarjeta de interpretación automática y semáforo */}
       {selectedComparison && (
-        <GlassCard as="section" className="p-6">
+        <GlassCard as="section" floatingGlow className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -993,7 +993,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
 
       {/* 2.4 ESTIMADOR REFERENCIAL DE IVA MENSUAL Y F29 */}
       {ivaEstimate.enabled && (
-        <SolidCard as="section" className="p-5 sm:p-6 space-y-4">
+        <SolidCard as="section" floatingGlow className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -1162,7 +1162,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
 
       {/* Formulario para añadir transacción real + Totales rápidos */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <SolidCard className="lg:col-span-5 p-6">
+        <SolidCard floatingGlow className="lg:col-span-5 p-6">
           <form ref={txFormRef} onSubmit={handleAddTransaction} className="space-y-4">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Agregar movimiento real en {formatMonthLabel(selectedMonth)}
@@ -1389,7 +1389,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
         </SolidCard>
 
         {/* Lista de transacciones del mes */}
-        <SolidCard as="section" className="lg:col-span-7 p-6">
+        <SolidCard as="section" floatingGlow className="lg:col-span-7 p-6">
           <div className="flex items-center justify-between gap-2 mb-4">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Detalle de transacciones ({filteredTransactions.length})
@@ -1463,7 +1463,7 @@ export const ActualsView: React.FC<ActualsViewProps> = ({
       </div>
 
       {/* Resumen comparativo de todos los meses */}
-      <SolidCard as="section" className="p-6">
+      <SolidCard as="section" floatingGlow className="p-6">
         <SectionTitle
           as="h2"
           size="sm"

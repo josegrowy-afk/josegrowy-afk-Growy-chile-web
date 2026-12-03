@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CraftEthnicCornerAccent } from './CraftPatterns';
 import { SolidCard } from './design-system/GlassCard';
 
 const FIXED_COSTS = 300000;
@@ -47,10 +48,17 @@ export const BreakEvenExampleChart: React.FC = () => {
   const yCurrentCost = yFor(totalCost);
 
   return (
-    <SolidCard radius="lg" className="p-5 sm:p-7 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <SolidCard
+      radius="lg"
+      shadowTone="peach"
+      radiusTone="b"
+      floatingGlow
+      className="relative overflow-hidden p-5 sm:p-7 space-y-5"
+    >
+      <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.06} />
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold tracking-[0.04em] uppercase text-[var(--sec-text)]">
+          <p className="text-xs font-extrabold tracking-[0.04em] uppercase text-[var(--sec-text)]">
             Taller de velas artesanales · Ejemplo interactivo
           </p>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono tabular-nums">
@@ -59,14 +67,14 @@ export const BreakEvenExampleChart: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
           <button
             type="button"
             onClick={() => setUnits(30)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border border-[var(--ink-border)] transition-colors cursor-pointer ${
               units === 30
-                ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)] text-[var(--accent-strong)] font-bold'
-                : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[#FFD3B0] text-[#1B1722]'
+                : 'bg-[var(--bg-soft-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             30 velas
@@ -74,10 +82,10 @@ export const BreakEvenExampleChart: React.FC = () => {
           <button
             type="button"
             onClick={() => setUnits(50)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border border-[var(--ink-border)] transition-colors cursor-pointer ${
               units === 50
-                ? 'bg-[var(--warn-soft)] border-[var(--warn-border)] text-[var(--warn-text)] font-bold'
-                : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[#FFD9E5] text-[#1B1722]'
+                : 'bg-[var(--bg-soft-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             50 velas (cruce)
@@ -85,10 +93,10 @@ export const BreakEvenExampleChart: React.FC = () => {
           <button
             type="button"
             onClick={() => setUnits(75)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-full border border-[var(--ink-border)] transition-colors cursor-pointer ${
               units === 75
-                ? 'bg-[var(--pos-soft)] border-[var(--pos-border)] text-[var(--pos-text)] font-bold'
-                : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[#E4D9FF] text-[#1B1722]'
+                : 'bg-[var(--bg-soft-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             75 velas
@@ -96,7 +104,7 @@ export const BreakEvenExampleChart: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] p-3 sm:p-4">
+      <div className="relative z-10 growy-craft-radius-a bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/65 p-3 sm:p-4">
         <svg
           viewBox="0 0 540 290"
           className="w-full h-auto block"

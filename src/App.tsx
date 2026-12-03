@@ -39,7 +39,8 @@ import { ActualsView, type ActualsSubTab } from './components/ActualsView';
 import { AdminView } from './components/AdminView';
 import { AuthModal, type EmailAuthSubmitPayload } from './components/AuthModal';
 import { BusinessSettingsView } from './components/BusinessSettingsView';
-import { EquilibrioProductIcon, GrowyLogoMark } from './components/GrowyMotifs';
+import { EquilibrioProductIcon, GrowyCharacterArtwork, GrowyLogoMark } from './components/GrowyMotifs';
+import { CraftEthnicCornerAccent, CraftPatternDivider, CraftStampBadge } from './components/CraftPatterns';
 import { CalculatorView } from './components/CalculatorView';
 import { CatalogAndCostsView, type CatalogSubTab } from './components/CatalogAndCostsView';
 import { DashboardView, type DashboardSubTab } from './components/DashboardView';
@@ -982,108 +983,126 @@ function AppContent() {
     backLabel: string;
     onBack: () => void;
   }) => (
-    <GlassCard radius="lg" className="p-6 sm:p-10 max-w-4xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
-          <Wallet className="w-4 h-4 shrink-0" />
-          <span>
-            Producto 02 · {pbStatus.isExpired ? 'Suscripción vencida' : 'Suscripción mensual'}
-          </span>
-        </span>
-        <span className="px-3.5 py-1.5 rounded-full bg-[var(--sec-soft)] border border-[var(--sec-border)] font-mono tabular-nums text-xs font-extrabold text-[var(--sec-text)]">
-          {pbPricing.priceLabel}
-        </span>
-      </div>
-
-      <div className="space-y-2.5">
-        <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
-          <EditorialText text="Presupuesto Personal para *Creadores* de Grandes Ideas" />
-        </h2>
-        <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-          {pbStatus.isExpired
-            ? `Tu suscripción mensual venció el ${formatISODateSpanish(pbStatus.nextDueISO)}. Renueva para seguir ordenando tus ingresos, deudas y retiros sin mezclar la caja de tu pyme.`
-            : 'Ordena tus finanzas personales en CLP, separa tus cuentas de las de tu empresa y evita retiros improvisados desde la pyme.'}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {[
-          'Asistente inicial paso a paso que arma tu presupuesto CLP automáticamente.',
-          'Control de ingresos fijos/variables y alertas si excedes tu retiro desde la pyme.',
-          'Seguimiento de metas, ahorro, deudas por mayor tasa y cierre de mes en 15 minutos.',
-        ].map((item) => (
-          <div
-            key={item}
-            className="p-4 rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-start gap-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
-          >
-            <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0 mt-0.5" strokeWidth={2.5} />
-            <span>{item}</span>
-          </div>
-        ))}
-      </div>
-
-      {pbCheckoutError && (
-        <div className="p-3.5 rounded-[20px] bg-[var(--danger-soft)] border border-[var(--danger-border)] text-xs font-semibold text-[var(--danger-text)] flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{pbCheckoutError}</span>
-        </div>
-      )}
-
-      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
-        {authUid && profile ? (
-          <button
-            type="button"
-            disabled={pbCheckoutLoading}
-            onClick={() => void handleCheckoutPersonalBudget()}
-            style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
-            className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer disabled:opacity-60 shadow-xs"
-          >
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>
-              {pbCheckoutLoading
-                ? 'Abriendo Mercado Pago...'
-                : `Suscribirme (${pbPricing.priceLabel}) en Mercado Pago`}
+    <div className="growy-ambient-halo max-w-4xl mx-auto">
+      <GlassCard radius="lg" floatingGlow className="relative z-10 overflow-hidden p-6 sm:p-10 space-y-6">
+        <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.08} className="-top-2 -right-2" />
+        <div className="relative z-10 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2.5 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+              <CraftStampBadge variant="fret-lilac" className="scale-90 shrink-0" />
+              <Wallet className="w-4 h-4 shrink-0" />
+              <span>
+                Producto 02 · {pbStatus.isExpired ? 'Suscripción vencida' : 'Suscripción mensual'}
+              </span>
             </span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleOpenAuthModal}
-            style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
-            className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer shadow-xs"
-          >
-            <Lock className="w-4 h-4 shrink-0" />
-            <span>Entrar para suscribirme ({pbPricing.priceLabel})</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
-        )}
+            <span className="px-3.5 py-1.5 rounded-full bg-[var(--sec-soft)] border border-[var(--sec-border)] font-mono tabular-nums text-xs font-extrabold text-[var(--sec-text)]">
+              {pbPricing.priceLabel}
+            </span>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            addItem('personal_budget');
-            openCart();
-          }}
-          className="min-h-[48px] px-5 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
-        >
-          <ShoppingBag className="w-4 h-4 shrink-0" />
-          <span>Agregar al carrito (usar cupón)</span>
-        </button>
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-6 items-center">
+            <div className="space-y-2.5">
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
+                <EditorialText text="Presupuesto Personal para *Creadores* de Grandes Ideas" />
+              </h2>
+              <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+                {pbStatus.isExpired
+                  ? `Tu suscripción mensual venció el ${formatISODateSpanish(pbStatus.nextDueISO)}. Renueva para seguir ordenando tus ingresos, deudas y retiros sin mezclar la caja de tu pyme.`
+                  : 'Ordena tus finanzas personales en CLP, separa tus cuentas de las de tu empresa y evita retiros improvisados desde la pyme.'}
+              </p>
+            </div>
 
-        <button
-          type="button"
-          onClick={opts.onBack}
-          className="min-h-[48px] px-5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs sm:text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
-        >
-          {opts.backLabel}
-        </button>
-      </div>
+            <div className="relative flex items-center justify-center py-2">
+              <div
+                aria-hidden="true"
+                className="absolute w-36 h-36 rounded-full bg-gradient-to-tr from-[#F5BE49]/35 via-[#EAB6C9]/32 to-[#C6B1F8]/38 blur-xl pointer-events-none"
+              />
+              <GrowyCharacterArtwork className="relative w-32 sm:w-36 h-auto" />
+            </div>
+          </div>
 
-      <p className="text-[11px] text-[var(--text-secondary)]">
-        Suscripción mensual {pbPricing.priceLabel} vía Mercado Pago · Si pagaste recién y no ves tu acceso activo, escríbenos o repórtalo desde soporte para activarte de inmediato.
-      </p>
-    </GlassCard>
+          <CraftPatternDivider variant="kambiru" />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              'Asistente inicial paso a paso que arma tu presupuesto CLP automáticamente.',
+              'Control de ingresos fijos/variables y alertas si excedes tu retiro desde la pyme.',
+              'Seguimiento de metas, ahorro, deudas por mayor tasa y cierre de mes en 15 minutos.',
+            ].map((item) => (
+              <div
+                key={item}
+                className="p-4 rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-start gap-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
+              >
+                <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0 mt-0.5" strokeWidth={2.5} />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+
+          {pbCheckoutError && (
+            <div className="p-3.5 rounded-[20px] bg-[var(--danger-soft)] border border-[var(--danger-border)] text-xs font-semibold text-[var(--danger-text)] flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{pbCheckoutError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
+            {authUid && profile ? (
+              <button
+                type="button"
+                disabled={pbCheckoutLoading}
+                onClick={() => void handleCheckoutPersonalBudget()}
+                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer disabled:opacity-60 shadow-xs"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>
+                  {pbCheckoutLoading
+                    ? 'Abriendo Mercado Pago...'
+                    : `Suscribirme (${pbPricing.priceLabel}) en Mercado Pago`}
+                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenAuthModal}
+                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer shadow-xs"
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Entrar para suscribirme ({pbPricing.priceLabel})</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                addItem('personal_budget');
+                openCart();
+              }}
+              className="min-h-[48px] px-5 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4 shrink-0" />
+              <span>Agregar al carrito (usar cupón)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={opts.onBack}
+              className="min-h-[48px] px-5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs sm:text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+            >
+              {opts.backLabel}
+            </button>
+          </div>
+
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            Suscripción mensual {pbPricing.priceLabel} vía Mercado Pago · Si pagaste recién y no ves tu acceso activo, escríbenos o repórtalo desde soporte para activarte de inmediato.
+          </p>
+        </div>
+      </GlassCard>
+    </div>
   );
 
   const cartOverlays = (
@@ -1501,42 +1520,47 @@ function AppContent() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.36, ease: GROWY_EASE }}
-            className="relative z-10 w-full max-w-xl"
+            className="relative z-10 growy-ambient-halo w-full max-w-xl"
           >
-            <SolidCard className="p-6 sm:p-8 space-y-5">
-              <div className="relative overflow-hidden growy-banner-surface rounded-[28px] p-5 flex items-start justify-between gap-3">
-                <div className="growy-banner-grain" aria-hidden="true" />
-                <div className="relative z-10 space-y-2">
-                  <div className="flex items-center gap-2.5">
-                    <GrowyLogoMark size="sm" />
-                    <span className="text-[var(--banner-ink)]/40" aria-hidden="true">·</span>
-                    <EquilibrioProductIcon size="xs" />
-                    <span className="font-display text-xs font-extrabold text-[var(--banner-ink)]">
-                      Equilibrio
-                    </span>
+            <SolidCard floatingGlow className="relative z-10 overflow-hidden p-6 sm:p-8 space-y-5">
+              <CraftEthnicCornerAccent variant="fanBrush" opacity={0.08} className="-top-2 -right-2" />
+              <div className="relative z-10 space-y-5">
+                <div className="relative overflow-hidden growy-banner-surface rounded-[28px] p-5 flex items-start justify-between gap-3">
+                  <div className="growy-banner-grain" aria-hidden="true" />
+                  <div className="relative z-10 space-y-2">
+                    <div className="flex items-center gap-2.5">
+                      <CraftStampBadge variant="spiral-gold" className="scale-90 shrink-0" />
+                      <GrowyLogoMark size="sm" />
+                      <span className="text-[var(--banner-ink)]/40" aria-hidden="true">·</span>
+                      <EquilibrioProductIcon size="xs" />
+                      <span className="font-display text-xs font-extrabold text-[var(--banner-ink)]">
+                        Equilibrio
+                      </span>
+                    </div>
+                    <h1 className="font-display text-2xl sm:text-[1.75rem] font-extrabold text-[var(--banner-ink)] tracking-tight leading-tight">
+                      <EditorialText text="Elige tu *fecha de pago* mensual" />
+                    </h1>
+                    <p className="text-xs text-[var(--banner-ink-muted)]">
+                      Cuenta: <strong>{profile.email}</strong> · Plan {MONTHLY_PRICE_LABEL} (Precio por lanzamiento)
+                    </p>
                   </div>
-                  <h1 className="font-display text-2xl sm:text-[1.75rem] font-extrabold text-[var(--banner-ink)] tracking-tight leading-tight">
-                    <EditorialText text="Elige tu *fecha de pago* mensual" />
-                  </h1>
-                  <p className="text-xs text-[var(--banner-ink-muted)]">
-                    Cuenta: <strong>{profile.email}</strong> · Plan {MONTHLY_PRICE_LABEL} (Precio por lanzamiento)
-                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="relative z-10 min-h-[40px] px-4 rounded-full border border-[var(--banner-ink)]/25 bg-[var(--bg-surface)]/80 text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--bg-surface)] cursor-pointer shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Salir</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="relative z-10 min-h-[40px] px-4 rounded-full border border-[var(--banner-ink)]/25 bg-[var(--bg-surface)]/80 text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--bg-surface)] cursor-pointer shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Salir</span>
-                </button>
-              </div>
 
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                ¿Qué día de cada mes prefieres pagar tu suscripción de <strong>$5.990</strong>? Te
-                recordaremos antes de esa fecha; al llegar tu día de vencimiento sin pago, la página
-                dejará de funcionar hasta que pagues con el link de Mercado Pago.
-              </p>
+                <CraftPatternDivider variant="kambiru" />
+
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                  ¿Qué día de cada mes prefieres pagar tu suscripción de <strong>$5.990</strong>? Te
+                  recordaremos antes de esa fecha; al llegar tu día de vencimiento sin pago, la página
+                  dejará de funcionar hasta que pagues con el link de Mercado Pago.
+                </p>
 
               <div className="grid grid-cols-3 gap-3">
                 {BILLING_DAY_OPTIONS.map((day) => {
@@ -1613,12 +1637,13 @@ function AppContent() {
                 ¿Pagaste la Oferta Anual ({ANNUAL_PRICE_LABEL} · {ANNUAL_DISCOUNT_LABEL} dcto)? Omitir cobro mensual
               </button>
 
-              <div className="pt-4 border-t border-[var(--border-hairline)]">
-                <ProblemReportPanel
-                  profile={profile}
-                  contactEmail={appConfig.contactEmail}
-                  compact
-                />
+                <div className="pt-4 border-t border-[var(--border-hairline)]">
+                  <ProblemReportPanel
+                    profile={profile}
+                    contactEmail={appConfig.contactEmail}
+                    compact
+                  />
+                </div>
               </div>
             </SolidCard>
           </motion.div>

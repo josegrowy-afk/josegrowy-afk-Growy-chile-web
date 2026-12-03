@@ -26,6 +26,7 @@ import {
   validateDiscountCoupon,
 } from '../firebase/services';
 import type { AppConfig, DiscountPercent } from '../types/finance';
+import { CraftEthnicCornerAccent, CraftStampBadge } from './CraftPatterns';
 import { SectionTitle, SolidCard } from './design-system';
 import { GROWY_EASE, ScrollReveal } from './MotionPrimitives';
 
@@ -109,41 +110,49 @@ export const EquilibrioLiteExcelSection: React.FC<EquilibrioLiteExcelSectionProp
       />
 
       <ScrollReveal>
-        <SolidCard radius="lg" className="p-6 sm:p-10 space-y-8">
-          {/* Encabezado del producto + tarjeta de precio + aviso obligatorio sin scroll */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-            <div className="lg:col-span-7 space-y-4">
-              <div className="inline-flex items-center gap-2.5 text-xs font-bold uppercase tracking-[0.06em] text-[var(--sec-text)]">
-                <span className="w-9 h-9 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center text-[var(--pos-text)]">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </span>
-                <span>{lc.excelEyebrow}</span>
+        <div className="growy-ambient-halo">
+          <SolidCard
+            radius="lg"
+            floatingGlow
+            className="relative z-10 overflow-hidden p-6 sm:p-10 space-y-8"
+          >
+            <CraftEthnicCornerAccent variant="leafDiamond" opacity={0.08} className="-top-2 -right-2" />
+
+            {/* Encabezado del producto + tarjeta de precio + aviso obligatorio sin scroll */}
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.06em] text-[var(--sec-text)]">
+                  <CraftStampBadge variant="hand-pink" />
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
+                    <span>{lc.excelEyebrow}</span>
+                  </div>
+                </div>
+
+                <SectionTitle
+                  as="h2"
+                  size="lg"
+                  title={productName}
+                  subtitle={lc.excelSubtitle}
+                />
+
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                  {lc.excelAudienceText}
+                </p>
+
+                {/* Aviso obligatorio visible sin necesidad de hacer scroll dentro de la tarjeta */}
+                <div className="p-4 rounded-[20px] bg-[var(--warn-soft)]/75 border border-[var(--warn-border)] space-y-1.5">
+                  <p className="text-xs font-bold uppercase tracking-[0.04em] text-[var(--warn-text)]">
+                    Importante antes de elegir
+                  </p>
+                  <p className="text-sm font-medium text-[var(--text-primary)] leading-relaxed">
+                    {lc.excelNonReplacementNotice}
+                  </p>
+                </div>
               </div>
 
-              <SectionTitle
-                as="h2"
-                size="lg"
-                title={productName}
-                subtitle={lc.excelSubtitle}
-              />
-
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                {lc.excelAudienceText}
-              </p>
-
-              {/* Aviso obligatorio visible sin necesidad de hacer scroll dentro de la tarjeta */}
-              <div className="p-4 rounded-[20px] bg-[var(--warn-soft)]/70 border border-[var(--warn-border)] space-y-1.5">
-                <p className="text-xs font-bold uppercase tracking-[0.04em] text-[var(--warn-text)]">
-                  Importante antes de elegir
-                </p>
-                <p className="text-sm font-medium text-[var(--text-primary)] leading-relaxed">
-                  {lc.excelNonReplacementNotice}
-                </p>
-              </div>
-            </div>
-
-            {/* Caja de precio pago único y botones */}
-            <div className="lg:col-span-5 p-6 rounded-[26px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] space-y-5">
+              {/* Caja de precio pago único y botones */}
+              <div className="lg:col-span-5 p-6 rounded-[26px] bg-[var(--bg-surface)]/95 border border-[var(--ink-border)]/45 shadow-sm space-y-5">
               <div className="space-y-1.5">
                 <p className="text-xs font-bold uppercase tracking-[0.05em] text-[var(--sec-text)]">
                   Pago único · Entrega automática por correo
@@ -356,7 +365,8 @@ export const EquilibrioLiteExcelSection: React.FC<EquilibrioLiteExcelSectionProp
               </div>
             </div>
           </div>
-        </SolidCard>
+          </SolidCard>
+        </div>
       </ScrollReveal>
 
       <EquilibrioLiteExcelCheckoutModal

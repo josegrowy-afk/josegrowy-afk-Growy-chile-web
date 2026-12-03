@@ -62,10 +62,10 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   const rightMobileItems = mobileSource.slice(2, 4);
 
   const renderDesktopItem = (item: FloatingNavItem) => {
-    const baseClass = `min-h-[40px] px-3.5 py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] cursor-pointer ${
+    const baseClass = `min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] ${
       item.active
-        ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-        : 'text-[var(--text-primary)] hover:bg-[var(--bg-soft)]'
+        ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)] border border-[var(--ink-border)]'
+        : 'text-[var(--text-primary)] border border-transparent hover:text-[var(--editorial-crimson)] hover:underline hover:decoration-[var(--editorial-crimson)] hover:underline-offset-4'
     }`;
 
     if (item.href) {
@@ -96,8 +96,8 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   };
 
   const renderMobileItem = (item: FloatingNavItem) => {
-    const baseClass = `w-full max-w-full min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 sm:px-2 rounded-full text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
-      item.active ? 'text-[var(--accent-strong)]' : 'text-[var(--text-secondary)]'
+    const baseClass = `w-full max-w-full min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 sm:px-2 rounded-full text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] ${
+      item.active ? 'text-[var(--editorial-crimson)]' : 'text-[var(--text-secondary)]'
     }`;
 
     const content = (
@@ -137,11 +137,12 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   };
 
   const primaryButtonClass =
-    'min-h-[42px] px-4 sm:px-5 rounded-full text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]';
+    'min-h-[38px] px-4 sm:px-5 rounded-full border border-[var(--ink-border)] text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-transform hover:-translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]';
 
   const primaryButtonStyle: React.CSSProperties = {
     backgroundColor: 'var(--btn-navy-bg)',
     color: 'var(--btn-navy-text)',
+    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.4)',
   };
 
   return (
@@ -160,7 +161,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 href={logoHref}
                 onClick={onLogoClick}
                 aria-label="GROWy. Inicio"
-                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] rounded-full px-1"
+                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
               >
                 <GrowyLogoMark size="sm" />
               </a>
@@ -169,7 +170,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 type="button"
                 onClick={onLogoClick}
                 aria-label="GROWy. Inicio"
-                className="inline-flex items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] rounded-full px-1"
+                className="inline-flex items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
               >
                 <GrowyLogoMark size="sm" />
               </button>
@@ -193,12 +194,12 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 type="button"
                 onClick={onToggleTheme}
                 aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                className="min-w-[40px] min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center justify-center hover:bg-[var(--bg-soft)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
+                className="min-w-[38px] min-h-[38px] rounded-full border border-[var(--border-subtle)] bg-[#E5DCFA] dark:bg-[#2E2447] flex items-center justify-center hover:bg-[#D9CCFF] dark:hover:bg-[#3A2E58] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]"
               >
                 {isDark ? (
-                  <Sun className="w-4 h-4 text-[var(--gold-motif)]" />
+                  <Sun className="w-4 h-4 text-[#F5BE49]" />
                 ) : (
-                  <Moon className="w-4 h-4 text-[var(--text-primary)]" />
+                  <Moon className="w-4 h-4 text-[#5D3FD3]" />
                 )}
               </button>
             )}
@@ -212,7 +213,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                   className={primaryButtonClass}
                 >
                   {primaryAction.avatarInitials && (
-                    <span className="w-6 h-6 rounded-full bg-[var(--accent-coral)] text-[var(--navy-ink)] text-[11px] font-extrabold inline-flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
                       {primaryAction.avatarInitials}
                     </span>
                   )}
@@ -226,7 +227,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                   className={primaryButtonClass}
                 >
                   {primaryAction.avatarInitials && (
-                    <span className="w-6 h-6 rounded-full bg-[var(--accent-coral)] text-[var(--navy-ink)] text-[11px] font-extrabold inline-flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
                       {primaryAction.avatarInitials}
                     </span>
                   )}
@@ -271,12 +272,12 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                   type="button"
                   onClick={onToggleTheme}
                   aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                  className="min-w-[38px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] rounded-full flex items-center justify-center hover:bg-[var(--bg-soft)] shrink-0 cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-full border border-[var(--border-subtle)] bg-[#E5DCFA] dark:bg-[#2E2447] flex items-center justify-center hover:bg-[#D9CCFF] shrink-0 cursor-pointer"
                 >
                   {isDark ? (
-                    <Sun className="w-4 h-4 text-[var(--gold-motif)]" />
+                    <Sun className="w-4 h-4 text-[#F5BE49]" />
                   ) : (
-                    <Moon className="w-4 h-4 text-[var(--text-primary)]" />
+                    <Moon className="w-4 h-4 text-[#5D3FD3]" />
                   )}
                 </button>
               )}
@@ -285,10 +286,10 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                   type="button"
                   onClick={primaryAction.onClick}
                   style={primaryButtonStyle}
-                  className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap min-w-0 max-w-[126px] sm:max-w-none cursor-pointer"
+                  className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 rounded-full border border-[var(--ink-border)] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap min-w-0 max-w-[126px] sm:max-w-none cursor-pointer"
                 >
                   {primaryAction.avatarInitials && (
-                    <span className="w-5 h-5 rounded-full bg-[var(--accent-coral)] text-[var(--navy-ink)] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">
+                    <span className="w-5 h-5 rounded-full bg-[#F5BE49] border border-[#18131D] text-[#18131D] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">
                       {primaryAction.avatarInitials}
                     </span>
                   )}
@@ -313,7 +314,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
               {leftMobileItems[1] && renderMobileItem(leftMobileItems[1])}
             </div>
 
-            {/* Botón central azul noche con ícono oficial de Equilibrio */}
+            {/* Botón central tinta con ícono SVG oficial de Equilibrio */}
             <div className="flex items-center justify-center min-w-0">
               <button
                 type="button"
@@ -321,7 +322,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 aria-label={centerMobileLabel}
                 aria-pressed={centerMobileActive || undefined}
                 style={primaryButtonStyle}
-                className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-full flex items-center justify-center shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ring-2 ring-[var(--bg-surface)]"
+                className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-full border-2 border-[var(--ink-border)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]"
               >
                 <EquilibrioProductIcon size="xs" />
               </button>

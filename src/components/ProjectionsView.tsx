@@ -195,7 +195,7 @@ export const ProjectionsView: React.FC<ProjectionsViewProps> = ({
 
       {/* Unidades base del primer mes */}
       {business.products.length > 0 && (
-        <SolidCard as="section" className="p-5">
+        <SolidCard as="section" floatingGlow className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
               Unidades base del mes inicial (a partir de aquí crece{' '}
@@ -232,7 +232,7 @@ export const ProjectionsView: React.FC<ProjectionsViewProps> = ({
       )}
 
       {/* Tabla editable mes a mes */}
-      <SolidCard as="section" className="p-4 sm:p-6">
+      <SolidCard as="section" floatingGlow className="p-4 sm:p-6">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse min-w-[780px]">
             <thead>

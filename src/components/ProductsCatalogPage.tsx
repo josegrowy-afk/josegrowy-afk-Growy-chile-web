@@ -47,7 +47,13 @@ import {
   ExcelReturnStatusBanner,
   type ExcelReturnStatus,
 } from './EquilibrioLiteExcelSection';
-import { EquilibrioProductIcon, GrowyLogoMark } from './GrowyMotifs';
+import {
+  CraftClosingDarkQuote,
+  CraftEthnicCornerAccent,
+  CraftPatternDivider,
+  CraftStampBadge,
+} from './CraftPatterns';
+import { GrowyCharacterArtwork, GrowyLogoMark } from './GrowyMotifs';
 import { GROWY_EASE } from './MotionPrimitives';
 import { EquilibrioProductMockup } from './ProductShowcaseCard';
 
@@ -83,8 +89,9 @@ const EXCEL_SHEETS_PREVIEW = [
 const ExcelProductPreviewMockup: React.FC = () => {
   const [tab, setTab] = useState<'hojas' | 'semaforo'>('hojas');
   return (
-    <div className="rounded-[28px] border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="growy-ambient-halo relative overflow-hidden rounded-[28px] border border-[var(--ink-border)]/45 bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
+      <CraftEthnicCornerAccent variant="leafDiamond" opacity={0.09} className="-top-2 -right-2" />
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
           <FileSpreadsheet className="w-4 h-4 text-[var(--pos-text)]" />
           <span>Vista previa · Planilla Excel (.xlsx)</span>
@@ -113,7 +120,7 @@ const ExcelProductPreviewMockup: React.FC = () => {
       </div>
 
       {tab === 'hojas' ? (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-3">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-3">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
             <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
               Estructura lista en Microsoft Excel
@@ -140,7 +147,7 @@ const ExcelProductPreviewMockup: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
             <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
               Ejemplo de lectura automática en Excel
@@ -181,8 +188,9 @@ const ExcelProductPreviewMockup: React.FC = () => {
 const PersonalBudgetProductPreviewMockup: React.FC = () => {
   const [tab, setTab] = useState<'resumen' | 'retiros' | 'cierre'>('resumen');
   return (
-    <div className="rounded-[28px] border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="growy-ambient-halo relative overflow-hidden rounded-[28px] border border-[var(--ink-border)]/45 bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
+      <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.09} className="-top-2 -right-2" />
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
           <Wallet className="w-4 h-4 text-[var(--sec-text)]" />
           <span>Vista previa · Finanzas del dueño (CLP)</span>
@@ -212,7 +220,7 @@ const PersonalBudgetProductPreviewMockup: React.FC = () => {
       </div>
 
       {tab === 'resumen' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Base de planificación</p>
@@ -251,7 +259,7 @@ const PersonalBudgetProductPreviewMockup: React.FC = () => {
       )}
 
       {tab === 'retiros' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-3">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-3">
           <div className="p-3.5 rounded-2xl bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs space-y-1">
             <p className="font-bold text-[var(--warn-text)]">
               Alerta activa de protección a tu pyme
@@ -278,7 +286,7 @@ const PersonalBudgetProductPreviewMockup: React.FC = () => {
       )}
 
       {tab === 'cierre' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-3 text-xs">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-3 text-xs">
           <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
             Guía de cierre mensual en 15 minutos
           </p>
@@ -470,20 +478,12 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
   const renderProductIcon = (productId: GrowyProductId) => {
     if (productId === 'equilibrio') {
-      return <EquilibrioProductIcon size="sm" />;
+      return <CraftStampBadge variant="spiral-gold" />;
     }
     if (productId === 'equilibrio-lite-excel') {
-      return (
-        <span className="w-11 h-11 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center text-[var(--pos-text)] shrink-0">
-          <FileSpreadsheet className="w-5 h-5" />
-        </span>
-      );
+      return <CraftStampBadge variant="hand-pink" />;
     }
-    return (
-      <span className="w-11 h-11 rounded-2xl bg-[var(--sec-soft)] border border-[var(--sec-border)] flex items-center justify-center text-[var(--sec-text)] shrink-0">
-        <Wallet className="w-5 h-5" />
-      </span>
-    );
+    return <CraftStampBadge variant="fret-lilac" />;
   };
 
   const renderCardPriceBlock = (product: GrowyProductCatalogItem) => {
@@ -495,7 +495,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
         : formatCatalogClp(product.monthlyPriceClp ?? 5990);
 
       return (
-        <div className="p-4 rounded-[22px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] space-y-3">
+        <div className="p-4 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/45 space-y-3">
           {/* Interruptor Mensual / Anual */}
           <div
             className="flex items-center justify-between gap-2"
@@ -543,7 +543,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
           <div className="flex items-baseline justify-between gap-2 flex-wrap">
             <div className="flex items-baseline gap-1.5">
-              <span className="font-mono tabular-nums text-3xl font-extrabold text-[var(--text-primary)]">
+              <span className="font-display tabular-nums text-3xl sm:text-[2.1rem] font-extrabold text-[var(--text-primary)] leading-none">
                 {displayedPrice}
               </span>
               <span className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -585,13 +585,13 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
     if (product.id === 'equilibrio-lite-excel') {
       return (
-        <div className="p-4 rounded-[22px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] space-y-2.5 flex flex-col justify-between min-h-[106px]">
+        <div className="p-4 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/45 space-y-2.5 flex flex-col justify-between min-h-[106px]">
           <p className="text-[11px] font-bold text-[var(--pos-text)]">
             {product.paymentBadgeNote}
           </p>
           <div className="flex items-baseline justify-between gap-2 flex-wrap">
             <div className="flex items-baseline gap-1.5">
-              <span className="font-mono tabular-nums text-3xl font-extrabold text-[var(--text-primary)]">
+              <span className="font-display tabular-nums text-3xl sm:text-[2.1rem] font-extrabold text-[var(--text-primary)] leading-none">
                 {formatCatalogClp(PRECIO_LITE_EXCEL)}
               </span>
               <span className="text-xs font-semibold text-[var(--text-secondary)]">CLP</span>
@@ -605,13 +605,13 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
     }
 
     return (
-      <div className="p-4 rounded-[22px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] space-y-2.5 flex flex-col justify-between min-h-[106px]">
+      <div className="p-4 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/45 space-y-2.5 flex flex-col justify-between min-h-[106px]">
         <p className="text-[11px] font-bold text-[var(--sec-text)]">
           Suscripción mensual · Finanzas del dueño
         </p>
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-mono tabular-nums text-3xl font-extrabold text-[var(--text-primary)]">
+            <span className="font-display tabular-nums text-3xl sm:text-[2.1rem] font-extrabold text-[var(--text-primary)] leading-none">
               {formatCatalogClp(product.monthlyPriceClp ?? 990)}
             </span>
             <span className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -657,18 +657,65 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             />
           )}
 
-          {/* ENCABEZADO DEL CATÁLOGO */}
-          <header className="space-y-4 max-w-3xl">
-            <div className="flex items-center gap-2 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
-              <LayoutGrid className="w-4 h-4 shrink-0" />
-              <span>Catálogo Growy · 3 herramientas en CLP</span>
+          {/* ENCABEZADO DEL CATÁLOGO + GUÍA CLARA DE USO */}
+          <header className="space-y-6">
+            <div className="space-y-3 max-w-3xl">
+              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                Catálogo Growy · 3 herramientas en CLP
+              </p>
+              <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--text-primary)] tracking-tight leading-[1.08] text-balance">
+                <EditorialText text="Elige la *herramienta* que necesitas" />
+              </h1>
+              <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+                Todas nuestras herramientas están pensadas para pymes y dueños de negocios en Chile, con lenguaje claro, moneda CLP y el mismo enfoque de tranquilidad financiera.
+              </p>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--text-primary)] tracking-tight leading-[1.08] text-balance">
-              <EditorialText text="Elige la *herramienta* que necesitas" />
-            </h1>
-            <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-              Todas nuestras herramientas están pensadas para pymes y dueños de negocios en Chile, con lenguaje claro, moneda CLP y el mismo enfoque de tranquilidad financiera.
-            </p>
+
+            <GlassCard
+              radius="md"
+              floatingGlow
+              className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"
+            >
+              <div className="flex items-start gap-3">
+                <span className="font-mono font-bold text-[var(--editorial-crimson)] shrink-0 mt-0.5">
+                  01
+                </span>
+                <div>
+                  <p className="font-display font-extrabold text-[var(--text-primary)]">
+                    Elige app o planilla Excel
+                  </p>
+                  <p className="text-[var(--text-secondary)] leading-relaxed mt-0.5">
+                    Usa la tabla comparativa o el buscador rápido de abajo si dudas cuál te sirve más.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className="font-mono font-bold text-[var(--editorial-crimson)] shrink-0 mt-0.5">
+                  02
+                </span>
+                <div>
+                  <p className="font-display font-extrabold text-[var(--text-primary)]">
+                    Paga en CLP con Mercado Pago
+                  </p>
+                  <p className="text-[var(--text-secondary)] leading-relaxed mt-0.5">
+                    Suscripción mensual flexible o pago único sin mensualidades. Acepta cupones en carrito.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className="font-mono font-bold text-[var(--editorial-crimson)] shrink-0 mt-0.5">
+                  03
+                </span>
+                <div>
+                  <p className="font-display font-extrabold text-[var(--text-primary)]">
+                    Empieza a ordenar al tiro
+                  </p>
+                  <p className="text-[var(--text-secondary)] leading-relaxed mt-0.5">
+                    Las apps abren directo en tu cuenta y el Excel llega listo a tu correo personal.
+                  </p>
+                </div>
+              </div>
+            </GlassCard>
           </header>
 
           {/* LAS 3 TARJETAS UNIFORMES EN EL ORDEN EXACTO */}
@@ -684,134 +731,145 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                   product.id === 'equilibrio' && equilibrioCycle === 'annual'
                     ? 'Plan anual'
                     : product.paymentTypeLabel;
+                const patternVariant =
+                  product.id === 'equilibrio'
+                    ? 'fanBrush'
+                    : product.id === 'equilibrio-lite-excel'
+                      ? 'leafDiamond'
+                      : 'ikatWeave';
 
                 return (
-                  <SolidCard
-                    key={product.id}
-                    as="article"
-                    radius="lg"
-                    interactive
-                    onClick={() => setDetailProductId(product.id)}
-                    className={`p-6 sm:p-7 h-full flex flex-col justify-between gap-6 cursor-pointer transition-all ${
-                      isRecommended
-                        ? 'ring-2 ring-[var(--accent-strong)] border-[var(--accent-strong)]'
-                        : ''
-                    }`}
-                  >
-                    <div className="space-y-5">
-                      {/* Línea de tipo consistente (sin cápsulas apiladas) */}
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--sec-text)]">
-                        <span>
-                          {product.formatLabel} · {paymentTag}
-                        </span>
-                        {isRecommended && (
-                          <span className="text-[var(--accent-strong)] font-extrabold">
-                            Recomendado para ti
+                  <div key={product.id} className="growy-ambient-halo h-full">
+                    <SolidCard
+                      as="article"
+                      radius="lg"
+                      interactive
+                      floatingGlow
+                      onClick={() => setDetailProductId(product.id)}
+                      className={`relative z-10 overflow-hidden p-6 sm:p-7 h-full flex flex-col justify-between gap-6 cursor-pointer transition-all ${
+                        isRecommended
+                          ? 'ring-2 ring-[#F5BE49] ring-offset-2 ring-offset-[var(--bg-canvas)]'
+                          : ''
+                      }`}
+                    >
+                      <CraftEthnicCornerAccent variant={patternVariant} opacity={0.07} />
+                      <div className="relative z-10 space-y-5">
+                        {/* Línea de tipo consistente */}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-editorial italic text-xs font-medium text-[var(--editorial-crimson)]">
+                            {product.formatLabel} · {paymentTag}
                           </span>
-                        )}
+                          {isRecommended && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#F5BE49] border border-[#18131D] text-[#18131D] text-[10px] font-extrabold uppercase tracking-[0.04em]">
+                              Recomendado
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Sello + Nombre */}
+                        <div className="flex items-start gap-3.5">
+                          {renderProductIcon(product.id)}
+                          <div className="min-w-0">
+                            <span className="block font-mono text-[11px] font-bold text-[var(--text-secondary)]">
+                              Producto {product.orderNumber}
+                            </span>
+                            <h2 className="font-display text-xl sm:text-[1.3rem] font-extrabold text-[var(--text-primary)] leading-snug tracking-tight">
+                              {product.name}
+                            </h2>
+                          </div>
+                        </div>
+
+                        {/* Descripción de una línea */}
+                        <p className="text-sm text-[var(--text-primary)] leading-relaxed">
+                          {product.oneLineDescription}
+                        </p>
+
+                        {/* Ideal para */}
+                        <div className="p-3.5 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/35">
+                          <p className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-[var(--sec-text)] mb-1">
+                            Ideal para
+                          </p>
+                          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                            {product.idealFor}
+                          </p>
+                        </div>
+
+                        {/* 4 beneficios con check */}
+                        <ul className="space-y-2.5 text-xs sm:text-[13px] text-[var(--text-primary)]">
+                          {product.benefits.map((benefit) => (
+                            <li key={benefit} className="flex items-start gap-2.5 leading-snug">
+                              <span className="w-5 h-5 rounded-full bg-[#F9DFB0] border border-[var(--ink-border)]/70 flex items-center justify-center shrink-0 mt-0.5">
+                                <Check
+                                  className="w-3 h-3 text-[#18131D]"
+                                  strokeWidth={2.7}
+                                />
+                              </span>
+                              <span>{benefit}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
 
-                      {/* Ícono + Nombre */}
-                      <div className="flex items-start gap-3.5">
-                        {renderProductIcon(product.id)}
-                        <div className="min-w-0">
-                          <span className="block font-mono text-[11px] font-bold text-[var(--text-secondary)]">
-                            Producto {product.orderNumber}
-                          </span>
-                          <h2 className="font-display text-xl sm:text-[1.35rem] font-extrabold text-[var(--text-primary)] leading-snug tracking-tight">
-                            {product.name}
-                          </h2>
+                      {/* Bloque inferior homologado: Precio + botones */}
+                      <div className="relative z-10 space-y-3.5 pt-3 border-t border-dashed border-[var(--ink-border)]/25">
+                        {renderCardPriceBlock(product)}
+
+                        <div
+                          className="flex flex-col sm:flex-row gap-2.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={
+                              product.id === 'equilibrio' && checkoutLoadingPlan !== null
+                            }
+                            onClick={() => handlePrimaryProductAction(product)}
+                            style={{
+                              backgroundColor: 'var(--btn-navy-bg)',
+                              color: 'var(--btn-navy-text)',
+                            }}
+                            className="flex-1 min-h-[44px] px-5 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] inline-flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5 cursor-pointer whitespace-nowrap disabled:opacity-60 shadow-xs"
+                          >
+                            <span>
+                              {product.id === 'equilibrio' && checkoutLoadingPlan !== null
+                                ? 'Abriendo...'
+                                : product.ctaLabel}
+                            </span>
+                            <ArrowRight className="w-4 h-4 shrink-0" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setDetailProductId(product.id)}
+                            className="min-h-[44px] px-4 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[#C6B1F8]/45 text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                            <span>Ver detalle</span>
+                          </button>
+                        </div>
+
+                        <div
+                          className="flex items-center justify-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleAddProductToCart(product)}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--editorial-crimson)] hover:underline cursor-pointer py-1"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                            <span>Agregar al carrito (usar cupón)</span>
+                          </button>
                         </div>
                       </div>
-
-                      {/* Descripción de una línea */}
-                      <p className="text-sm text-[var(--text-primary)] leading-relaxed">
-                        {product.oneLineDescription}
-                      </p>
-
-                      {/* Ideal para */}
-                      <div className="p-3.5 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--sec-text)] mb-1">
-                          Ideal para
-                        </p>
-                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                          {product.idealFor}
-                        </p>
-                      </div>
-
-                      {/* 4 beneficios con check */}
-                      <ul className="space-y-2.5 text-xs sm:text-[13px] text-[var(--text-primary)]">
-                        {product.benefits.map((benefit) => (
-                          <li key={benefit} className="flex items-start gap-2.5 leading-snug">
-                            <span className="w-5 h-5 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center shrink-0 mt-0.5">
-                              <Check
-                                className="w-3 h-3 text-[var(--pos-text)]"
-                                strokeWidth={2.5}
-                              />
-                            </span>
-                            <span>{benefit}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {/* Bloque inferior homologado: Precio + botones */}
-                    <div className="space-y-3.5 pt-2 border-t border-[var(--border-hairline)]">
-                      {renderCardPriceBlock(product)}
-
-                      <div
-                        className="flex flex-col sm:flex-row gap-2.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          disabled={
-                            product.id === 'equilibrio' && checkoutLoadingPlan !== null
-                          }
-                          onClick={() => handlePrimaryProductAction(product)}
-                          style={{
-                            backgroundColor: 'var(--btn-navy-bg)',
-                            color: 'var(--btn-navy-text)',
-                          }}
-                          className="flex-1 min-h-[46px] px-5 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer whitespace-nowrap disabled:opacity-60 shadow-xs"
-                        >
-                          <span>
-                            {product.id === 'equilibrio' && checkoutLoadingPlan !== null
-                              ? 'Abriendo...'
-                              : product.ctaLabel}
-                          </span>
-                          <ArrowRight className="w-4 h-4 shrink-0" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setDetailProductId(product.id)}
-                          className="min-h-[46px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Eye className="w-3.5 h-3.5 shrink-0" />
-                          <span>Ver detalle</span>
-                        </button>
-                      </div>
-
-                      <div
-                        className="flex items-center justify-center"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleAddProductToCart(product)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--sec-text)] hover:text-[var(--text-primary)] hover:underline cursor-pointer py-1"
-                        >
-                          <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                          <span>Agregar al carrito (usar cupón)</span>
-                        </button>
-                      </div>
-                    </div>
-                  </SolidCard>
+                    </SolidCard>
+                  </div>
                 );
               })}
             </div>
           </section>
+
+          <CraftPatternDivider variant="kambiru" />
 
           {/* TABLA COMPARATIVA SIMPLE */}
           <section aria-labelledby="comparativa-productos-title" className="space-y-6">
@@ -821,7 +879,13 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
               subtitle="Para quién es cada una, su formato, modalidad de pago, precio en CLP y lo que incluye."
             />
 
-            <SolidCard radius="lg" className="overflow-hidden">
+            <SolidCard
+              radius="lg"
+              shadowTone="lilac"
+              radiusTone="a"
+              floatingGlow
+              className="overflow-hidden"
+            >
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[680px]">
                   <thead>
@@ -890,9 +954,15 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
           {/* BLOQUE "¿NO SABES CUÁL ELEGIR?" */}
           <section aria-labelledby="quiz-eleccion-title" className="space-y-6">
-            <GlassCard radius="lg" className="p-6 sm:p-10 space-y-7">
+            <GlassCard
+              radius="lg"
+              shadowTone="pink"
+              radiusTone="b"
+              floatingGlow
+              className="p-6 sm:p-10 space-y-7"
+            >
               <div className="space-y-2 max-w-2xl">
-                <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                <p className="text-xs font-extrabold tracking-[0.06em] uppercase text-[var(--sec-text)]">
                   Guía rápida en 3 pasos
                 </p>
                 <h2
@@ -908,8 +978,8 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {/* Pregunta 1 */}
-                <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
-                  <p className="font-mono text-xs font-bold text-[var(--sec-text)]">Pregunta 01</p>
+                <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-3">
+                  <p className="font-mono text-xs font-extrabold text-[var(--editorial-crimson)]">Pregunta 01</p>
                   <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
                     ¿Quieres una app web o una planilla en Excel?
                   </p>
@@ -924,10 +994,10 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setQuizFormat(opt.id)}
-                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border text-left transition-colors cursor-pointer flex items-center justify-between ${
+                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border border-[var(--ink-border)] text-left transition-colors cursor-pointer flex items-center justify-between ${
                           quizFormat === opt.id
-                            ? 'bg-[var(--btn-navy-bg)] border-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-                            : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--sec-soft)]'
+                            ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
+                            : 'bg-[var(--bg-soft-alt)] text-[var(--text-primary)] hover:bg-[#C6B1F8]/35'
                         }`}
                       >
                         <span>{opt.label}</span>
@@ -938,8 +1008,8 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                 </div>
 
                 {/* Pregunta 2 */}
-                <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
-                  <p className="font-mono text-xs font-bold text-[var(--sec-text)]">Pregunta 02</p>
+                <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-3">
+                  <p className="font-mono text-xs font-extrabold text-[var(--editorial-crimson)]">Pregunta 02</p>
                   <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
                     ¿Prefieres pagar mensual o una sola vez?
                   </p>
@@ -954,10 +1024,10 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setQuizPayment(opt.id)}
-                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border text-left transition-colors cursor-pointer flex items-center justify-between ${
+                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border border-[var(--ink-border)] text-left transition-colors cursor-pointer flex items-center justify-between ${
                           quizPayment === opt.id
-                            ? 'bg-[var(--btn-navy-bg)] border-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-                            : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--sec-soft)]'
+                            ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
+                            : 'bg-[var(--bg-soft-alt)] text-[var(--text-primary)] hover:bg-[#C6B1F8]/35'
                         }`}
                       >
                         <span>{opt.label}</span>
@@ -968,8 +1038,8 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                 </div>
 
                 {/* Pregunta 3 */}
-                <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
-                  <p className="font-mono text-xs font-bold text-[var(--sec-text)]">Pregunta 03</p>
+                <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-3">
+                  <p className="font-mono text-xs font-extrabold text-[var(--editorial-crimson)]">Pregunta 03</p>
                   <p className="font-display text-base font-extrabold text-[var(--text-primary)]">
                     ¿Es para tu empresa o para tus finanzas personales?
                   </p>
@@ -984,10 +1054,10 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setQuizScope(opt.id)}
-                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border text-left transition-colors cursor-pointer flex items-center justify-between ${
+                        className={`w-full min-h-[42px] px-4 rounded-full text-xs font-bold border border-[var(--ink-border)] text-left transition-colors cursor-pointer flex items-center justify-between ${
                           quizScope === opt.id
-                            ? 'bg-[var(--btn-navy-bg)] border-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-                            : 'bg-[var(--bg-soft-alt)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--sec-soft)]'
+                            ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
+                            : 'bg-[var(--bg-soft-alt)] text-[var(--text-primary)] hover:bg-[#C6B1F8]/35'
                         }`}
                       >
                         <span>{opt.label}</span>
@@ -1005,11 +1075,11 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                   );
                   if (!recProduct) return null;
                   return (
-                    <div className="p-6 rounded-[26px] bg-[var(--pos-soft)] border border-[var(--pos-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="p-6 rounded-2xl bg-[var(--pos-soft)] border border-[var(--ink-border)] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                       <div className="flex items-start gap-4 min-w-0">
                         {renderProductIcon(recProduct.id)}
                         <div className="space-y-1">
-                          <p className="text-xs font-bold uppercase tracking-[0.05em] text-[var(--pos-text)]">
+                          <p className="text-xs font-extrabold uppercase tracking-[0.05em] text-[var(--pos-text)]">
                             Te recomendamos · {recProduct.formatLabel} · {recProduct.paymentTypeLabel}
                           </p>
                           <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-primary)]">
@@ -1028,7 +1098,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                             setHighlightedProductId(recProduct.id);
                             cardsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                           }}
-                          className="min-h-[44px] px-5 rounded-full border border-[var(--pos-border)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-soft)] cursor-pointer whitespace-nowrap"
+                          className="min-h-[42px] px-5 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-soft)] cursor-pointer whitespace-nowrap"
                         >
                           Ver tarjeta resaltada
                         </button>
@@ -1039,7 +1109,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                             backgroundColor: 'var(--btn-navy-bg)',
                             color: 'var(--btn-navy-text)',
                           }}
-                          className="min-h-[44px] px-6 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-2 hover:opacity-92 transition-opacity cursor-pointer whitespace-nowrap"
+                          className="min-h-[42px] px-6 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] inline-flex items-center gap-2 transition-transform hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shadow-xs"
                         >
                           <span>{recProduct.ctaLabel}</span>
                           <ArrowRight className="w-4 h-4" />
@@ -1049,20 +1119,26 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                   );
                 })()
               ) : (
-                <p className="text-xs text-[var(--text-secondary)] font-medium">
+                <p className="text-xs text-[var(--text-secondary)] font-semibold">
                   Selecciona una respuesta en las 3 preguntas para ver tu recomendación personalizada.
                 </p>
               )}
             </GlassCard>
           </section>
         </div>
+
+        {/* Franja oscura de cierre (Página 3 de la lámina) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
+          <CraftClosingDarkQuote />
+        </section>
       </main>
 
-      <footer className="relative z-10 border-t border-[var(--border-hairline)] pt-8 pb-28 md:pb-8 bg-[var(--bg-canvas)]">
+      <footer className="relative z-10 border-t border-[var(--border-subtle)] pt-8 pb-28 md:pb-8 bg-[var(--bg-canvas)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-secondary)]">
-          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4">
-            <GrowyLogoMark size="sm" showSlogan />
-            <span>{config.contactEmail}</span>
+          <div className="flex items-center gap-3">
+            <GrowyCharacterArtwork className="w-8 h-8 shrink-0 select-none" />
+            <GrowyLogoMark size="sm" />
+            <span className="hidden sm:inline opacity-75">· {config.contactEmail}</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-5">
             <button

@@ -34,6 +34,7 @@ import type {
   PersonalDebtType,
   PymePayMode,
 } from '../types/personalBudget';
+import { CraftEthnicCornerAccent, CraftStampBadge } from './CraftPatterns';
 import { EditorialText, GlassCard, SolidCard } from './design-system';
 import { GROWY_EASE } from './MotionPrimitives';
 
@@ -268,42 +269,50 @@ export const PersonalBudgetWizard: React.FC<PersonalBudgetWizardProps> = ({
   return (
     <div className="max-w-3xl mx-auto space-y-5">
       {/* Cabecera y barra de progreso */}
-      <GlassCard radius="lg" className="p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
-              Asistente inicial · Presupuesto Personal
-            </p>
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
-              <EditorialText text="Ordena tu bolsillo *sin enredos*" />
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono tabular-nums text-xs font-bold text-[var(--text-secondary)]">
-              Paso {safeIndex + 1} de {steps.length}
-            </span>
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="min-h-[36px] px-3.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                Volver
-              </button>
-            )}
-          </div>
-        </div>
+      <div className="growy-ambient-halo">
+        <GlassCard radius="lg" floatingGlow className="relative z-10 overflow-hidden p-5 sm:p-6 space-y-4">
+          <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.07} className="-top-2 -right-2" />
+          <div className="relative z-10 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <CraftStampBadge variant="fret-lilac" className="scale-90 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                    Asistente inicial · Presupuesto Personal
+                  </p>
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                    <EditorialText text="Ordena tu bolsillo *sin enredos*" />
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono tabular-nums text-xs font-bold text-[var(--text-secondary)]">
+                  Paso {safeIndex + 1} de {steps.length}
+                </span>
+                {onCancel && (
+                  <button
+                    type="button"
+                    onClick={onCancel}
+                    className="min-h-[36px] px-3.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Volver
+                  </button>
+                )}
+              </div>
+            </div>
 
-        <div className="w-full h-2.5 rounded-full bg-[var(--bg-track)] overflow-hidden">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${progressPct}%`,
-              backgroundColor: 'var(--accent-strong)',
-            }}
-          />
-        </div>
-      </GlassCard>
+            <div className="w-full h-2.5 rounded-full bg-[var(--bg-track)] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: 'var(--accent-strong)',
+                }}
+              />
+            </div>
+          </div>
+        </GlassCard>
+      </div>
 
       {/* Tarjeta de pregunta */}
       <AnimatePresence mode="wait">
@@ -314,7 +323,7 @@ export const PersonalBudgetWizard: React.FC<PersonalBudgetWizardProps> = ({
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.22, ease: GROWY_EASE }}
         >
-          <SolidCard radius="lg" className="p-6 sm:p-8 space-y-6">
+          <SolidCard radius="lg" floatingGlow className="p-6 sm:p-8 space-y-6">
             {currentStep === 'income_origin' && (
               <div className="space-y-5">
                 <div className="space-y-1.5">

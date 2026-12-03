@@ -48,6 +48,7 @@ import {
 } from '../finance/smeIntelligence';
 import type { BusinessWorkspace, ColorTone, ViewTab } from '../types/finance';
 import { exportBusinessToCSV, exportBusinessToPDF } from '../utils/exportReports';
+import { CraftEthnicCornerAccent } from './CraftPatterns';
 import { FinancialAnalystPanel } from './FinancialAnalystPanel';
 import {
   DoodleSproutMotif,
@@ -595,9 +596,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               },
             ]}
             rightSlot={
-              <div className="flex flex-col items-center gap-2.5">
-                <GrowyCharacterArtwork className="w-40 sm:w-44 lg:w-52 mx-auto block select-none" />
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/75 border border-[var(--banner-ink)]/20 text-[11px] font-bold text-[#1F1B2E] shadow-xs">
+              <div className="growy-ambient-halo relative flex flex-col items-center gap-2.5">
+                <GrowyCharacterArtwork className="relative z-10 w-40 sm:w-44 lg:w-52 mx-auto block select-none" />
+                <div className="relative z-10 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-[var(--banner-ink)]/20 text-[11px] font-bold text-[#1F1B2E] shadow-xs">
                   <EquilibrioProductIcon size="xs" />
                   <span className="font-mono tabular-nums">
                     Equilibrio: {formatNumber(analysis.breakEvenUnits)} u.
@@ -675,7 +676,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <StaggerItem>
         <StaggerSection className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full">
+            <SolidCard
+              floatingGlow
+              className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[var(--text-secondary)]">
                   Punto de equilibrio mensual
@@ -700,7 +704,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </StaggerItem>
 
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full">
+            <SolidCard
+              floatingGlow
+              className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[var(--text-secondary)]">
                   Meta ({formatCurrency(business.targetProfit, business.currency)})
@@ -722,7 +729,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </StaggerItem>
 
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full">
+            <SolidCard
+              floatingGlow
+              className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[var(--text-secondary)]">
                   Utilidad proyectada ({activeProj?.monthLabel})
@@ -744,7 +754,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </StaggerItem>
 
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full">
+            <SolidCard
+              floatingGlow
+              className="p-5 sm:p-6 boho-card-hover transition-transform duration-200 h-full"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[var(--text-secondary)]">
                   Utilidad real vs. proyectada
@@ -848,7 +861,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
           </div>
 
-          <SolidCard className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between space-y-4">
+          <SolidCard
+            floatingGlow
+            className="relative overflow-hidden lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between space-y-4"
+          >
+            <CraftEthnicCornerAccent variant="fanBrush" opacity={0.055} />
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
@@ -1004,7 +1021,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* RESUMEN TESORERÍA E INTELIGENCIA PYME CON ACCESO AL DETALLE */}
       <StaggerItem>
-        <SolidCard className="p-5 sm:p-6 space-y-4">
+        <SolidCard floatingGlow className="relative overflow-hidden p-5 sm:p-6 space-y-4">
+          <CraftEthnicCornerAccent variant="leafDiamond" opacity={0.05} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <DoodleSproutMotif className="w-8 h-8 shrink-0 hidden sm:block" />
@@ -1291,7 +1309,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <StaggerItem>
         <StaggerSection className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover h-full">
+            <SolidCard
+              floatingGlow
+              className="relative overflow-hidden p-5 sm:p-6 boho-card-hover h-full"
+            >
+              <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.05} />
               <div className="flex items-center justify-between gap-2 mb-4">
                 <SectionTitle
                   as="h2"
@@ -1326,7 +1348,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="h-full"
               />
             ) : (
-              <SolidCard className="p-5 sm:p-6 boho-card-hover h-full">
+              <SolidCard floatingGlow className="p-5 sm:p-6 boho-card-hover h-full">
                 <div className="mb-4">
                   <SectionTitle
                     as="h2"
@@ -1345,7 +1367,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </StaggerItem>
 
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover h-full">
+            <SolidCard floatingGlow className="p-5 sm:p-6 boho-card-hover h-full">
               <div className="mb-4">
                 <SectionTitle
                   as="h2"
@@ -1363,7 +1385,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </StaggerItem>
 
           <StaggerItem>
-            <SolidCard className="p-5 sm:p-6 boho-card-hover h-full">
+            <SolidCard floatingGlow className="p-5 sm:p-6 boho-card-hover h-full">
               <div className="mb-4">
                 <SectionTitle
                   as="h2"

@@ -47,19 +47,19 @@ export const CartButton: React.FC<CartButtonProps> = ({ compact = false }) => {
       onClick={openCart}
       aria-label={`Abrir carrito de compra (${itemCount} producto${itemCount === 1 ? '' : 's'})`}
       title="Carrito de compra"
-      className={`relative min-h-[40px] ${
-        compact ? 'min-w-[40px] px-2.5' : 'px-3.5'
-      } rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-[var(--text-primary)] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]`}
+      className={`relative min-h-[38px] ${
+        compact ? 'min-w-[38px] px-2.5' : 'px-3.5'
+      } rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[#F4D8E2]/55 dark:hover:bg-[#372A57] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]`}
     >
-      <ShoppingBag className="w-4 h-4 shrink-0" />
+      <ShoppingBag className="w-4 h-4 shrink-0 text-[var(--editorial-crimson)]" />
       {!compact && <span className="hidden sm:inline whitespace-nowrap">Carrito</span>}
       {itemCount > 0 && (
         <span
           style={{
-            backgroundColor: 'var(--accent-coral)',
-            color: 'var(--navy-ink)',
+            backgroundColor: '#F5BE49',
+            color: '#18131D',
           }}
-          className="min-w-[18px] h-[18px] px-1 rounded-full font-mono tabular-nums text-[10px] font-extrabold inline-flex items-center justify-center"
+          className="min-w-[18px] h-[18px] px-1 rounded-full border border-[#18131D] font-mono tabular-nums text-[10px] font-extrabold inline-flex items-center justify-center"
         >
           {itemCount}
         </span>

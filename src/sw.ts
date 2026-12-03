@@ -4,11 +4,11 @@ import { clientsClaim } from 'workbox-core';
 import { ExpirationPlugin } from 'workbox-expiration';
 import {
   cleanupOutdatedCaches,
-  createHandlerBoundToURL,
+  matchPrecache,
   precacheAndRoute,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst } from 'workbox-strategies';
 
 declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<string | { url: string; revision: string | null }>;
@@ -18,23 +18,44 @@ self.skipWaiting();
 clientsClaim();
 
 const manifestEntries = self.__WB_MANIFEST || [];
-precacheAndRoute(manifestEntries);
-cleanupOutdatedCaches();
-
-// Solo registrar NavigationRoute con handler precacheado cuando index.html exista en el manifiesto (build prod)
 const hasPrecachedIndex = manifestEntries.some((entry) => {
   const url = typeof entry === 'string' ? entry : entry.url;
   return url === '/index.html' || url === 'index.html';
 });
 
+// Siempre intentar red primero al navegar para no mostrar versiones antiguas cacheadas tras publicar
 if (hasPrecachedIndex) {
-  const navigationHandler = createHandlerBoundToURL('/index.html');
+  const networkFirstPages = new NetworkFirst({
+    cacheName: 'growy-pages-cache',
+    networkTimeoutSeconds: 4,
+    plugins: [
+      new CacheableResponsePlugin({
+        statuses: [200],
+      }),
+    ],
+  });
+
   registerRoute(
-    new NavigationRoute(navigationHandler, {
-      denylist: [/^\/api\//, /^\/__\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
-    })
+    new NavigationRoute(
+      async (options) => {
+        try {
+          const response = await networkFirstPages.handle(options);
+          if (response) return response;
+        } catch {
+          // Sin red: usar el respaldo precacheado
+        }
+        const fallback = await matchPrecache('/index.html');
+        return fallback ?? Response.error();
+      },
+      {
+        denylist: [/^\/api\//, /^\/__\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+      }
+    )
   );
 }
+
+precacheAndRoute(manifestEntries);
+cleanupOutdatedCaches();
 
 registerRoute(
   /^https:\/\/fonts\.googleapis\.com\/.*/i,

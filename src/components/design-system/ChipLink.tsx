@@ -19,28 +19,33 @@ export interface ChipLinkProps {
 const VARIANT_STYLE: Record<ChipLinkVariant, React.CSSProperties> = {
   cream: {
     backgroundColor: 'var(--chip-cream-bg)',
-    color: 'var(--navy-ink)',
+    color: '#18131D',
     borderColor: 'var(--chip-border)',
+    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.25)',
   },
   lilac: {
     backgroundColor: 'var(--chip-lilac-bg)',
-    color: 'var(--navy-ink)',
+    color: '#18131D',
     borderColor: 'var(--chip-border)',
+    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.22)',
   },
   sage: {
     backgroundColor: 'var(--chip-sage-bg)',
-    color: 'var(--navy-ink)',
+    color: '#18131D',
     borderColor: 'var(--chip-border)',
+    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.2)',
   },
   white: {
     backgroundColor: 'var(--chip-white-bg)',
-    color: 'var(--navy-ink)',
+    color: 'var(--text-primary)',
     borderColor: 'var(--chip-border)',
+    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.16)',
   },
   navy: {
     backgroundColor: 'var(--chip-navy-bg)',
     color: 'var(--chip-navy-text)',
     borderColor: 'var(--chip-border)',
+    boxShadow: '0 8px 18px -10px rgba(24, 19, 29, 0.45)',
   },
 };
 
@@ -50,29 +55,25 @@ export const ChipLink: React.FC<ChipLinkProps> = ({
   href,
   onClick,
   active = false,
-  showPrefix = true,
+  showPrefix = false,
   className = '',
   ariaLabel,
   target,
   rel,
 }) => {
   const effectiveVariant: ChipLinkVariant = active ? 'navy' : variant;
-  const isDarkVariantOnDarkCanvas =
-    effectiveVariant === 'navy'
-      ? 'dark:border-[rgba(255,247,243,0.38)]'
-      : '';
 
-  const baseClass = `inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full border-[1.5px] text-xs sm:text-[13px] font-bold tracking-tight whitespace-nowrap shrink-0 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy-ink)] dark:focus-visible:outline-[var(--accent-strong)] cursor-pointer select-none ${isDarkVariantOnDarkCanvas} ${className}`;
+  const baseClass = `inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 py-2 rounded-full border text-[11px] sm:text-xs font-extrabold tracking-[0.04em] uppercase whitespace-nowrap shrink-0 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] cursor-pointer select-none ${className}`;
 
   const content = (
     <>
       {showPrefix && (
-        <span aria-hidden="true" className="font-sans text-[13px] leading-none opacity-80">
+        <span aria-hidden="true" className="font-sans text-[12px] leading-none opacity-80">
           ↳
         </span>
       )}
       <span>
-        <EditorialText text={label} italicClassName="font-semibold" />
+        <EditorialText text={label} italicClassName="!not-italic !font-sans !text-inherit font-extrabold" />
       </span>
     </>
   );

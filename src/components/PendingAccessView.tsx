@@ -41,6 +41,11 @@ import type {
   UserProfile,
 } from '../types/finance';
 import { useCart } from './CartContext';
+import {
+  CraftEthnicCornerAccent,
+  CraftPatternDivider,
+  CraftStampBadge,
+} from './CraftPatterns';
 import { EquilibrioProductIcon, GrowyLogoMark } from './GrowyMotifs';
 import { GROWY_EASE } from './MotionPrimitives';
 import { ProblemReportPanel } from './ProblemReportPanel';
@@ -285,16 +290,22 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.38, ease: GROWY_EASE }}
-        className="relative z-10 w-full max-w-2xl my-6"
+        className="relative z-10 w-full max-w-2xl my-6 growy-ambient-halo"
       >
-        <SolidCard radius="lg" className="p-6 sm:p-9 space-y-6">
+        <SolidCard
+          radius="lg"
+          floatingGlow
+          className="relative z-10 overflow-hidden p-6 sm:p-9 space-y-6"
+        >
+          <CraftEthnicCornerAccent variant="fanBrush" opacity={0.08} className="-top-2 -right-2" />
           <div className="growy-banner-surface rounded-[28px] p-5 sm:p-6 flex items-start justify-between gap-4">
             <div className="growy-banner-grain" aria-hidden="true" />
             <div className="relative z-10 space-y-2.5 min-w-0">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <GrowyLogoMark size="sm" />
                 <span style={{ color: 'var(--hero-sub-ink)' }} aria-hidden="true">·</span>
                 <EquilibrioProductIcon size="xs" />
+                <CraftStampBadge variant="spiral-gold" className="scale-90" />
                 <span
                   className="font-display text-xs font-extrabold tracking-tight"
                   style={{ color: 'var(--hero-ink)' }}
@@ -330,12 +341,14 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
             <button
               type="button"
               onClick={onSignOut}
-              className="relative z-10 min-h-[42px] px-4 rounded-full border border-[var(--hero-ink)]/20 bg-[var(--bg-surface)]/90 text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--bg-surface)] cursor-pointer shrink-0 transition-colors"
+              className="relative z-10 min-h-[42px] px-4 rounded-full border border-[var(--hero-ink)]/20 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--bg-surface)] cursor-pointer shrink-0 transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Salir</span>
             </button>
           </div>
+
+          <CraftPatternDivider variant="kambiru" />
 
           {mpVerificationNotice && (
             <p className="text-xs font-semibold p-3.5 rounded-[20px] bg-[var(--sec-soft)] text-[var(--sec-text)] border border-[var(--sec-border)]">
@@ -357,27 +370,31 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
           const pbStatus = getPersonalBudgetAccessStatus(profile);
           const pbPricing = getPersonalBudgetPricing(config);
           return (
-            <div className="p-4 rounded-[22px] bg-[var(--sec-soft)] border border-[var(--sec-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-xs font-bold text-[var(--sec-text)] inline-flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {pbStatus.hasAccess
-                      ? pbStatus.isExemptAdmin || pbStatus.isComplimentary
-                        ? 'Producto 02 · Acceso incluido'
-                        : `Producto 02 · Suscripción activa`
-                      : `Producto 02 · ${pbPricing.priceLabel}`}
-                  </span>
-                </p>
-                <p className="text-xs text-[var(--text-primary)] font-semibold">
-                  Presupuesto Personal para Creadores de Grandes Ideas
-                </p>
+            <div className="relative overflow-hidden p-4 sm:p-5 rounded-[22px] bg-[var(--sec-soft)] border border-[var(--sec-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.07} className="-top-2 -right-2" />
+              <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <CraftStampBadge variant="fret-lilac" className="shrink-0" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-bold text-[var(--sec-text)] inline-flex items-center gap-1.5">
+                    <Wallet className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {pbStatus.hasAccess
+                        ? pbStatus.isExemptAdmin || pbStatus.isComplimentary
+                          ? 'Producto 02 · Acceso incluido'
+                          : `Producto 02 · Suscripción activa`
+                        : `Producto 02 · ${pbPricing.priceLabel}`}
+                    </span>
+                  </p>
+                  <p className="text-xs text-[var(--text-primary)] font-semibold">
+                    Presupuesto Personal para Creadores de Grandes Ideas
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onOpenPersonalBudget}
                 style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
-                className="min-h-[40px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-92 transition-opacity"
+                className="relative z-10 min-h-[40px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-92 transition-opacity"
               >
                 <span>{pbStatus.hasAccess ? 'Abrir módulo' : `Suscribirme (${pbPricing.priceLabel})`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

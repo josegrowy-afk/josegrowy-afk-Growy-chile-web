@@ -18,6 +18,7 @@ import {
   type SimpleTopicMood,
 } from '../finance/smeIntelligence';
 import type { BusinessWorkspace, ViewTab } from '../types/finance';
+import { CraftEthnicCornerAccent } from './CraftPatterns';
 import {
   DoodleIdeaMotif,
   DoodleSproutMotif,
@@ -109,7 +110,15 @@ export const SimpleExplanationView: React.FC<SimpleExplanationViewProps> = ({
               variant: story.overallMood === 'good' ? 'sage' : 'cream',
             },
           ]}
-          rightSlot={<GrowyCharacterArtwork className="w-36 sm:w-44 h-auto" />}
+          rightSlot={
+            <div className="relative w-44 sm:w-52 py-2 flex items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="absolute inset-2 rounded-full bg-gradient-to-tr from-[#F5BE49]/38 via-[#EAB6C9]/32 to-[#C6B1F8]/38 blur-2xl pointer-events-none"
+              />
+              <GrowyCharacterArtwork className="relative z-10 w-36 sm:w-44 h-auto" />
+            </div>
+          }
           bottomSlot={
             <div className="space-y-4 pt-2">
               <div className="growy-editorial-strip p-4 sm:p-5 rounded-[24px] flex items-start gap-3.5">
@@ -247,6 +256,7 @@ export const SimpleExplanationView: React.FC<SimpleExplanationViewProps> = ({
                 <SolidCard
                   as="article"
                   interactive
+                  floatingGlow
                   key={card.id}
                   className="p-5 sm:p-6 flex flex-col justify-between gap-4"
                 >
@@ -315,8 +325,9 @@ export const SimpleExplanationView: React.FC<SimpleExplanationViewProps> = ({
       {/* PLAN CONCRETO EN 3 PASOS SIMPLES */}
       {(filterMode === 'all' || filterMode === 'actions') && (
         <StaggerItem>
-          <SolidCard as="section" className="p-6 sm:p-7 space-y-4">
-            <div className="flex items-start gap-3">
+          <SolidCard as="section" floatingGlow className="relative overflow-hidden p-6 sm:p-7 space-y-4">
+            <CraftEthnicCornerAccent variant="fanBrush" opacity={0.07} />
+            <div className="relative z-10 flex items-start gap-3">
               <DoodleSproutMotif className="w-9 h-9 shrink-0 hidden sm:block" />
               <div className="space-y-1">
                 <SectionTitle
@@ -373,8 +384,9 @@ export const SimpleExplanationView: React.FC<SimpleExplanationViewProps> = ({
       {/* DICCIONARIO FINANCIERO SIN ENREDOS */}
       {(filterMode === 'all' || filterMode === 'glossary') && (
         <StaggerItem>
-          <SolidCard as="section" className="p-6 sm:p-7 space-y-4">
-            <div className="flex items-start gap-3">
+          <SolidCard as="section" floatingGlow className="relative overflow-hidden p-6 sm:p-7 space-y-4">
+            <CraftEthnicCornerAccent variant="leafDiamond" opacity={0.06} />
+            <div className="relative z-10 flex items-start gap-3">
               <DoodleIdeaMotif className="w-9 h-9 shrink-0 hidden sm:block" />
               <SectionTitle
                 as="h2"

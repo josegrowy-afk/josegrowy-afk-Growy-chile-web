@@ -7,15 +7,21 @@ import React from 'react';
 export const EditorialText: React.FC<{
   text: string;
   italicClassName?: string;
-}> = ({ text, italicClassName = '' }) => {
+  highlightItalic?: boolean;
+}> = ({ text, italicClassName = '', highlightItalic = false }) => {
   const parts = text.split(/(\*[^*]+\*)/g);
   return (
     <>
       {parts.map((part, idx) => {
         if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
           return (
-            <em key={idx} className={`growy-editorial-phrase ${italicClassName}`}>
-              {part.slice(1, -1)}
+            <em
+              key={idx}
+              className={`growy-editorial-phrase ${
+                highlightItalic ? 'underline decoration-[#EAB6C9] decoration-2 underline-offset-4' : ''
+              } ${italicClassName}`}
+            >
+              <span>{part.slice(1, -1)}</span>
             </em>
           );
         }
@@ -49,10 +55,10 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
   const HeadingTag = as;
   const headingSizeClass =
     size === 'lg'
-      ? 'text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.06]'
+      ? 'text-3xl sm:text-4xl lg:text-[2.6rem] leading-[1.08]'
       : size === 'sm'
-        ? 'text-xl sm:text-2xl leading-[1.14]'
-        : 'text-2xl sm:text-3xl lg:text-[2.15rem] leading-[1.1]';
+        ? 'text-xl sm:text-2xl leading-[1.15]'
+        : 'text-2xl sm:text-3xl lg:text-[2.1rem] leading-[1.12]';
 
   const alignClass = align === 'center' ? 'text-center mx-auto' : 'text-left';
 
@@ -60,9 +66,9 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
     <div
       className={`flex flex-col md:flex-row md:items-end justify-between gap-4 ${className}`}
     >
-      <div className={`space-y-2 max-w-2xl ${alignClass}`}>
+      <div className={`space-y-1.5 max-w-2xl ${alignClass}`}>
         {eyebrow && (
-          <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+          <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
             {eyebrow}
           </p>
         )}

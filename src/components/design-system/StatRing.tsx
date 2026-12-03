@@ -76,7 +76,7 @@ export const StatRing: React.FC<StatRingProps> = ({
   const StatusIcon = styleMeta.Icon;
 
   return (
-    <GlassCard className={`p-5 sm:p-6 ${className}`}>
+    <GlassCard floatingGlow className={`p-5 sm:p-6 ${className}`}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-5">
         {/* Anillo de progreso */}
         <div className="relative w-32 h-32 shrink-0 mx-auto sm:mx-0 flex items-center justify-center">

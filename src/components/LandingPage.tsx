@@ -6,7 +6,6 @@ import {
   Calculator,
   Check,
   ChevronDown,
-  FileSpreadsheet,
   FileText,
   HelpCircle,
   LayoutGrid,
@@ -23,7 +22,6 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
-  Wallet,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -74,12 +72,20 @@ import {
   type HeroBannerChip,
 } from './design-system';
 import {
-  DoodleIdeaMotif,
+  CraftClosingDarkQuote,
+  CraftEquilibrioDarkShowcase,
+  CraftEthnicCornerAccent,
+  CraftHeroSpecimenCard,
+  CraftMeanderFretBand,
+  CraftPatternDivider,
+  CraftPatternQuote,
+  CraftStampBadge,
+} from './CraftPatterns';
+import {
   DoodleSparkleMotif,
   DoodleSproutMotif,
   EquilibrioProductIcon,
   GrowyCharacterArtwork,
-  GrowyDivider,
   GrowyLogoMark,
 } from './GrowyMotifs';
 import { InstallAppGuideSection } from './InstallAppGuideSection';
@@ -561,8 +567,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       />
 
       <main className="relative z-10 flex-1">
-        {/* 1. HERO BANNER CÁLIDO EDITORIAL + LÍNEA DE PRODUCTOS */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-8 space-y-6">
+        {/* 1. HERO ABIERTO SOBRE PAPEL TEXTURADO + PÓSTER INCLINADO CON SELLOS Y MÉTRICAS */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-6 space-y-6">
           <HeroBanner
             eyebrow={lc.heroEyebrow}
             headline={formatHeroHeadlineForEditorial(config.heroTitle)}
@@ -572,7 +578,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             bottomSlot={
               <div className="space-y-3">
                 {authError && (
-                  <p className="text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] border border-[var(--accent-soft-border)] px-4 py-2.5 rounded-2xl max-w-lg">
+                  <p className="text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] border border-[var(--ink-border)] px-4 py-2.5 rounded-2xl max-w-lg">
                     {authError}
                   </p>
                 )}
@@ -581,13 +587,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {heroChecks.map((checkLabel) => (
                     <li
                       key={checkLabel}
-                      className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold"
-                      style={{ color: 'var(--hero-ink)' }}
+                      className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-medium"
+                      style={{ color: 'var(--hero-sub-ink)' }}
                     >
-                      <span className="w-5 h-5 rounded-full bg-white/65 border border-[var(--navy-ink)]/20 inline-flex items-center justify-center shrink-0">
+                      <span className="w-4 h-4 rounded-full bg-[#F9DFB0] border border-[rgba(24,19,29,0.55)] inline-flex items-center justify-center shrink-0">
                         <Check
-                          className="w-3 h-3 text-[var(--navy-ink)]"
-                          strokeWidth={2.6}
+                          className="w-2.5 h-2.5 text-[#18131D]"
+                          strokeWidth={2.8}
                         />
                       </span>
                       <span>{checkLabel}</span>
@@ -601,9 +607,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 initial={{ opacity: 0, y: 14, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ duration: 0.5, delay: 0.08, ease: GROWY_EASE }}
-                className="w-full max-w-[340px] rounded-[32px] bg-white/40 border border-white/75 backdrop-blur-md p-4 sm:p-5 shadow-[var(--glass-shadow)]"
+                className="w-full flex items-center justify-center"
               >
-                <GrowyCharacterArtwork className="w-full max-w-[290px] mx-auto block select-none" />
+                <CraftHeroSpecimenCard />
               </motion.div>
             }
           />
@@ -614,113 +620,216 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onDismissReturnStatus={() => setExcelReturnStatus(null)}
             />
           )}
+        </section>
 
-          {/* Accesos resumidos a los 3 productos en el orden exacto -> llevan a la página Productos */}
-          <GlassCard radius="lg" className="p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.05em] text-[var(--sec-text)]">
-                  Herramientas Growy en CLP
+        {/* Cenefa xilográfica Kambiru debajo del Hero */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-5">
+          <CraftMeanderFretBand variant="kambiru" />
+        </div>
+
+        {/* Guía rápida: cómo usar esta página en 30 segundos */}
+        <section
+          aria-label="Cómo usar Growy"
+          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4"
+        >
+          <GlassCard floatingGlow className="p-4 sm:px-7 sm:py-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="shrink-0">
+                <p className="font-editorial italic text-xs text-[var(--editorial-crimson)]">
+                  ¿Primera vez aquí?
                 </p>
-                <h2 className="font-display text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
-                  Tres herramientas diseñadas para tu pyme y tus finanzas personales
-                </h2>
+                <p className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
+                  Cómo aprovechar esta página
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenProductsPage()}
-                className="min-h-[40px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-              >
-                <span>Ver página Productos</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-              {GROWY_PRODUCTS.map((product) => {
-                const summaryPrice =
-                  product.id === 'equilibrio'
-                    ? `${formatCatalogClp(product.monthlyPriceClp ?? 5990)} / mes${
-                        PRECIO_ANUAL_EQUILIBRIO > 0
-                          ? ` · ${formatCatalogClp(PRECIO_ANUAL_EQUILIBRIO)} / año`
-                          : ''
-                      }`
-                    : product.id === 'equilibrio-lite-excel'
-                      ? `${formatCatalogClp(PRECIO_LITE_EXCEL)} pago único`
-                      : `${formatCatalogClp(product.monthlyPriceClp ?? 990)} / mes`;
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 lg:pl-6">
+                <a
+                  href="#punto-de-equilibrio"
+                  className="group flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-[var(--bg-soft-alt)] transition-colors"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[#F9DFB0] border border-[var(--ink-border)] font-mono text-[11px] font-bold text-[#18131D] flex items-center justify-center shrink-0 mt-0.5">
+                    1
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[var(--text-primary)] group-hover:text-[var(--editorial-crimson)] transition-colors">
+                      Calcula gratis sin cuenta
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                      Prueba cuánto vender para cubrir costos abajo.
+                    </p>
+                  </div>
+                </a>
 
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    onClick={() => onOpenProductsPage(product.id)}
-                    className="p-4 sm:p-5 rounded-[24px] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)]/50 border border-[var(--border-hairline)] flex flex-col justify-between gap-3 text-left transition-colors cursor-pointer group h-full"
-                  >
-                    <div className="space-y-2.5">
-                      <p className="text-[11px] font-bold text-[var(--sec-text)]">
-                        {product.formatLabel} · {product.paymentTypeLabel}
-                      </p>
-                      <div className="flex items-start gap-3">
-                        {product.id === 'equilibrio' ? (
-                          <EquilibrioProductIcon size="sm" />
-                        ) : product.id === 'equilibrio-lite-excel' ? (
-                          <span className="w-10 h-10 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center text-[var(--pos-text)] shrink-0">
-                            <FileSpreadsheet className="w-5 h-5" />
-                          </span>
-                        ) : (
-                          <span className="w-10 h-10 rounded-2xl bg-[var(--sec-soft)] border border-[var(--sec-border)] flex items-center justify-center text-[var(--sec-text)] shrink-0">
-                            <Wallet className="w-5 h-5" />
-                          </span>
-                        )}
-                        <h3 className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)] leading-snug">
-                          {product.name}
-                        </h3>
-                      </div>
-                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
-                        {product.oneLineDescription}
-                      </p>
-                    </div>
+                <a
+                  href="#herramientas-resumen"
+                  className="group flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-[var(--bg-soft-alt)] transition-colors"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[#F4D8E2] border border-[var(--ink-border)] font-mono text-[11px] font-bold text-[#18131D] flex items-center justify-center shrink-0 mt-0.5">
+                    2
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[var(--text-primary)] group-hover:text-[var(--editorial-crimson)] transition-colors">
+                      Elige App o Excel
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                      Negocio en web, planilla local o sueldo dueño.
+                    </p>
+                  </div>
+                </a>
 
-                    <div className="pt-2.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
-                      <span className="font-mono tabular-nums text-xs font-extrabold text-[var(--text-primary)]">
-                        {summaryPrice}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-strong)] group-hover:translate-x-0.5 transition-transform shrink-0">
-                        <span>Ver en Productos</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+                <button
+                  type="button"
+                  onClick={() => onOpenProductsPage()}
+                  className="group flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-[var(--bg-soft-alt)] transition-colors text-left cursor-pointer"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[#C6B1F8] border border-[var(--ink-border)] font-mono text-[11px] font-bold text-[#18131D] flex items-center justify-center shrink-0 mt-0.5">
+                    3
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[var(--text-primary)] group-hover:text-[var(--editorial-crimson)] transition-colors">
+                      Compara y activa al tiro
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                      Paga seguro en CLP con Mercado Pago.
+                    </p>
+                  </div>
+                </button>
+              </div>
             </div>
           </GlassCard>
         </section>
 
-        {/* 2. TRES PASOS DE CÓMO FUNCIONA */}
-        <section id="como-funciona" className="py-6 sm:py-8 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <StaggerSection className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-            {[
-              { title: lc.step1Title, desc: lc.step1Desc },
-              { title: lc.step2Title, desc: lc.step2Desc },
-              { title: lc.step3Title, desc: lc.step3Desc },
-            ].map((step, idx) => (
-              <StaggerItem key={step.title}>
-                <SolidCard interactive className="px-6 py-5 h-full space-y-1.5">
-                  <span className="font-mono text-xs font-bold text-[var(--accent-strong)]">
-                    0{idx + 1}
-                  </span>
-                  <h2 className="font-display text-base sm:text-lg font-extrabold text-[var(--text-primary)] tracking-tight">
-                    {step.title}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                    {step.desc}
-                  </p>
-                </SolidCard>
-              </StaggerItem>
-            ))}
-          </StaggerSection>
+        {/* Accesos resumidos a los 3 productos en el orden exacto -> llevan a la página Productos */}
+        <section
+          id="herramientas-resumen"
+          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 scroll-mt-24"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                Herramientas Growy en CLP
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight">
+                Tres herramientas diseñadas para tu pyme y tus finanzas personales
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenProductsPage()}
+              className="min-h-[40px] px-5 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[#F5BE49] text-[11px] font-extrabold tracking-[0.04em] uppercase text-[var(--text-primary)] hover:text-[#18131D] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all hover:-translate-y-0.5 shadow-xs"
+            >
+              <span>Comparar las 3 en Productos</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            {GROWY_PRODUCTS.map((product) => {
+              const summaryPrice =
+                product.id === 'equilibrio'
+                  ? formatCatalogClp(product.monthlyPriceClp ?? 5990)
+                  : product.id === 'equilibrio-lite-excel'
+                    ? formatCatalogClp(PRECIO_LITE_EXCEL)
+                    : formatCatalogClp(product.monthlyPriceClp ?? 990);
+
+              const summaryUnit =
+                product.id === 'equilibrio'
+                  ? `/ mes${
+                      PRECIO_ANUAL_EQUILIBRIO > 0
+                        ? ` · ${formatCatalogClp(PRECIO_ANUAL_EQUILIBRIO)} / año`
+                        : ''
+                    }`
+                  : product.id === 'equilibrio-lite-excel'
+                    ? 'pago único'
+                    : '/ mes';
+
+              const stampVariant =
+                product.id === 'equilibrio'
+                  ? 'spiral-gold'
+                  : product.id === 'equilibrio-lite-excel'
+                    ? 'hand-pink'
+                    : 'fret-lilac';
+
+              const cornerMotif =
+                product.id === 'equilibrio'
+                  ? 'fanBrush'
+                  : product.id === 'equilibrio-lite-excel'
+                    ? 'leafDiamond'
+                    : 'ikatWeave';
+
+              return (
+                <div key={product.id} className="growy-ambient-halo h-full">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProductsPage(product.id)}
+                    className="relative z-10 w-full growy-dashboard-float boho-card-hover overflow-hidden p-6 flex flex-col justify-between gap-5 text-left cursor-pointer group h-full"
+                  >
+                    <CraftEthnicCornerAccent
+                      variant={cornerMotif}
+                      className="absolute top-0 right-0 w-36 h-24"
+                    />
+
+                    <div className="relative z-10 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="font-editorial italic text-xs font-medium text-[var(--editorial-crimson)] pt-1">
+                          {product.formatLabel} · {product.paymentTypeLabel}
+                        </span>
+                        <CraftStampBadge variant={stampVariant} />
+                      </div>
+
+                      <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)] leading-snug">
+                        {product.name}
+                      </h3>
+
+                      <p className="text-xs sm:text-[13px] text-[var(--text-primary)] font-medium leading-relaxed">
+                        {product.oneLineDescription}
+                      </p>
+
+                      <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                        <strong className="text-[var(--text-primary)]">Ideal para:</strong>{' '}
+                        {product.idealFor}
+                      </p>
+                    </div>
+
+                    <div className="relative z-10 pt-4 border-t border-dashed border-[var(--border-hairline)] flex items-baseline justify-between gap-2 flex-wrap">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-display tabular-nums text-2xl sm:text-[1.65rem] font-extrabold text-[var(--text-primary)] leading-none">
+                          {summaryPrice}
+                        </span>
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
+                          {summaryUnit}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--editorial-crimson)] underline underline-offset-4 group-hover:translate-x-0.5 transition-transform shrink-0">
+                        <span>Ver detalle</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </section>
+
+        {/* 2. TRES PASOS DE CÓMO FUNCIONA EN PANEL OSCURO OBSIDIANA + VENTANA EQUILIBRIO */}
+        <section id="como-funciona" className="relative py-6 sm:py-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
+          <ScrollReveal>
+            <CraftEquilibrioDarkShowcase
+              steps={[
+                { title: lc.step1Title, desc: lc.step1Desc },
+                { title: lc.step2Title, desc: lc.step2Desc },
+                { title: lc.step3Title, desc: lc.step3Desc },
+              ]}
+            />
+          </ScrollReveal>
+        </section>
+
+        {/* Cinta ikat tejida divisoria */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+          <CraftPatternDivider variant="ikatWeave" />
+        </div>
 
         {/* 2B. APRENDE CON NOSOTROS (Video explicativo en la parte inicial) */}
         <section
@@ -730,11 +839,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <ScrollReveal>
             <GlassCard
               radius="lg"
+              floatingGlow
               className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
             >
               {/* Texto introductorio */}
               <div className="lg:col-span-5 space-y-5">
-                <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                <span className="inline-flex items-center gap-2 font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
                   <PlayCircle className="w-4 h-4 shrink-0" />
                   <span>Aprende con nosotros</span>
                 </span>
@@ -756,8 +866,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     'Ejemplo práctico paso a paso con velas artesanales',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center shrink-0 mt-0.5">
-                        <Check className="w-3 h-3 text-[var(--pos-text)]" strokeWidth={2.5} />
+                      <span className="w-5 h-5 rounded-full bg-[#DFF2E6] border border-[var(--ink-border)] flex items-center justify-center shrink-0 mt-0.5">
+                        <Check className="w-3 h-3 text-[#205C3F]" strokeWidth={2.7} />
                       </span>
                       <span>{item}</span>
                     </li>
@@ -767,7 +877,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <ChipLink
                     variant="white"
-                    label="Probar *ejemplo*"
+                    label="Probar ejemplo"
                     href="#punto-de-equilibrio"
                   />
                   <button
@@ -777,7 +887,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       backgroundColor: 'var(--btn-navy-bg)',
                       color: 'var(--btn-navy-text)',
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-full hover:opacity-92 text-xs sm:text-sm font-bold transition-opacity whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 py-2 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] transition-transform hover:-translate-y-0.5 whitespace-nowrap cursor-pointer shadow-xs"
                   >
                     <span>Ver Productos</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -787,7 +897,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Reproductor del video */}
               <div className="lg:col-span-7">
-                <div className="relative aspect-video rounded-[28px] overflow-hidden bg-[#101018] border border-[var(--sec-border)] shadow-lg">
+                <div className="relative aspect-video rounded-[22px] overflow-hidden bg-[#18131D] border border-[var(--ink-border)] shadow-lg">
                   <video
                     ref={learnVideoRef}
                     src="/assets/aistudio/Video_Project_47975f9c.mp4"
@@ -810,23 +920,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         void learnVideoRef.current?.play();
                       }}
                       aria-label="Reproducir video Aprende con nosotros: ¿Qué es el punto de equilibrio?"
-                      className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center bg-gradient-to-br from-[#161322]/95 via-[#1C182B]/92 to-[#271C33]/95 text-white cursor-pointer group transition-opacity"
+                      className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center bg-[#18131D]/94 text-[#FAF6EF] cursor-pointer group transition-opacity"
                     >
                       <div className="flex items-center gap-3">
                         <EquilibrioProductIcon size="sm" />
-                        <span className="text-xs font-semibold tracking-wide text-[#F6A59E]">
+                        <span className="text-xs font-bold tracking-wide text-[#F9DFB0]">
                           Growy te explica · 1 min
                         </span>
                       </div>
                       <div className="space-y-1 max-w-md">
-                        <p className="font-display text-xl sm:text-2xl font-bold leading-snug">
+                        <p className="font-display text-xl sm:text-2xl font-extrabold leading-snug">
                           ¿Qué es el punto de equilibrio?
                         </p>
-                        <p className="text-xs sm:text-sm text-[#CFC5EE]">
+                        <p className="text-xs sm:text-sm text-[#C6B1F8]">
                           Una explicación simple, en un minuto.
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-[#F6A59E] group-hover:bg-[#ee928a] text-[#1F1B2E] text-sm font-bold shadow-md transition-transform group-hover:scale-[1.03]">
+                      <span className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full border border-[#FAF6EF] bg-[#F5BE49] group-hover:bg-[#fbd06e] text-[#18131D] text-xs font-extrabold uppercase tracking-[0.04em] transition-transform group-hover:scale-[1.03]">
                         <Play className="w-4 h-4 fill-current" />
                         <span>Ver video ahora</span>
                       </span>
@@ -838,17 +948,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </ScrollReveal>
         </section>
 
-        {/* 3. QUÉ ES GROWY */}
+        {/* 3. QUÉ ES GROWY (Página 2 de la lámina) */}
         <section
           id="que-es-growy"
-          className="py-14 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
+          className="py-12 sm:py-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-            <ScrollReveal className="lg:col-span-5 space-y-4">
-              <div className="flex items-center gap-2.5 text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
-                <DoodleSparkleMotif className="w-5 h-5 shrink-0" />
-                <span>{lc.whatIsEyebrow}</span>
-              </div>
+            <ScrollReveal className="lg:col-span-5 space-y-3">
+              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                {lc.whatIsEyebrow}
+              </p>
               <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
                 <EditorialText text={lc.whatIsTitle} />
               </h2>
@@ -860,9 +969,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <SolidCard interactive className="p-6 space-y-3">
-                  <DoodleIdeaMotif className="w-9 h-9" />
-                  <h3 className="font-display text-xl font-extrabold text-[var(--text-primary)]">
+                <SolidCard interactive className="p-6 space-y-3.5">
+                  <CraftStampBadge variant="dot-circle" />
+                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
                     {lc.whatIsPillar1Title}
                   </h3>
                   <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
@@ -870,9 +979,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </p>
                 </SolidCard>
 
-                <SolidCard interactive className="p-6 space-y-3">
-                  <DoodleSproutMotif className="w-9 h-9" />
-                  <h3 className="font-display text-xl font-extrabold text-[var(--text-primary)]">
+                <SolidCard interactive className="p-6 space-y-3.5">
+                  <CraftStampBadge variant="fret-square" />
+                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
                     {lc.whatIsPillar2Title}
                   </h3>
                   <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
@@ -885,18 +994,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
 
         {/* 3B. DOLORES REALES DE LA PYME (4.3) */}
-        <section className="pb-14 sm:pb-18 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="pb-12 sm:pb-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
             <SolidCard
               radius="lg"
-              className="p-6 sm:p-10 border-[var(--accent-soft-border)] bg-[var(--accent-soft)]/35 space-y-6"
+              shadowTone="pink"
+              radiusTone="a"
+              className="p-6 sm:p-10 space-y-6"
             >
               <SectionTitle
                 eyebrow={lc.painEyebrow}
                 title={lc.painTitle}
                 rightSlot={
                   <ChipLink
-                    variant="white"
+                    variant="lilac"
                     label="Probar en la *calculadora*"
                     href="#punto-de-equilibrio"
                   />
@@ -907,9 +1018,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {painPointsList.map((pain, idx) => (
                   <div
                     key={idx}
-                    className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-start gap-3"
+                    className={`p-5 bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/45 rounded-2xl flex items-start gap-3`}
                   >
-                    <AlertCircle className="w-4 h-4 text-[var(--accent-strong)] shrink-0 mt-0.5" />
+                    <AlertCircle className="w-4 h-4 text-[var(--editorial-crimson)] shrink-0 mt-0.5" />
                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                       {pain}
                     </p>
@@ -920,10 +1031,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </ScrollReveal>
         </section>
 
+        {/* Cinta étnica de abanicos concéntricos */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <CraftPatternDivider variant="fanBrush" />
+        </div>
+
         {/* 4. SECCIÓN EDUCATIVA: PRIMERO, LOS CIMIENTOS: ¿QUÉ ES EL PUNTO DE EQUILIBRIO? */}
         <section
           id="punto-de-equilibrio"
-          className="py-16 sm:py-22 bg-[var(--sec-soft)]/45 border-y border-[var(--border-hairline)] scroll-mt-24"
+          className="py-12 sm:py-16 scroll-mt-24"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             {/* Qué es */}
@@ -939,15 +1055,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {/* Por qué es tan importante + Los tres números simples */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <ScrollReveal className="lg:col-span-5">
-                <SolidCard radius="lg" className="p-6 sm:p-8 space-y-4">
+                <SolidCard radius="lg" shadowTone="lilac" radiusTone="b" className="p-6 sm:p-8 space-y-4">
                   <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-primary)]">
                     {lc.breakevenImportanceTitle}
                   </h3>
                   <ul className="space-y-3.5 text-sm text-[var(--text-secondary)] leading-relaxed">
                     {importancePoints.map((point) => (
                       <li key={point} className="flex items-start gap-3">
-                        <span className="w-5 h-5 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center shrink-0 mt-0.5">
-                          <Check className="w-3 h-3 text-[var(--pos-text)]" strokeWidth={2.5} />
+                        <span className="w-5 h-5 rounded-full bg-[#F4D8E2] border border-[var(--ink-border)] flex items-center justify-center shrink-0 mt-0.5">
+                          <Check className="w-3 h-3 text-[#18131D]" strokeWidth={2.7} />
                         </span>
                         <span>{point}</span>
                       </li>
@@ -962,8 +1078,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
-                    <span className="font-mono text-xs font-bold text-[var(--accent-strong)]">
+                  <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-2">
+                    <span className="inline-flex px-2.5 py-0.5 rounded-full border border-[var(--ink-border)] bg-[#F9DFB0] font-mono text-xs font-extrabold text-[#18131D]">
                       01
                     </span>
                     <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -974,8 +1090,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
-                    <span className="font-mono text-xs font-bold text-[var(--sec-text)]">
+                  <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-2">
+                    <span className="inline-flex px-2.5 py-0.5 rounded-full border border-[var(--ink-border)] bg-[#C6B1F8] font-mono text-xs font-extrabold text-[#18131D]">
                       02
                     </span>
                     <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -986,8 +1102,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-5 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
-                    <span className="font-mono text-xs font-bold text-[var(--pos-text)]">
+                  <div className="p-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-2">
+                    <span className="inline-flex px-2.5 py-0.5 rounded-full border border-[var(--ink-border)] bg-[#F4D8E2] font-mono text-xs font-extrabold text-[#18131D]">
                       03
                     </span>
                     <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -1000,8 +1116,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
                 {/* De la realidad a la proyección */}
-                <div className="p-6 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--sec-border)] space-y-2">
-                  <p className="text-xs font-bold tracking-[0.04em] uppercase text-[var(--sec-text)]">
+                <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-2">
+                  <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
                     De la realidad a la proyección
                   </p>
                   <p className="text-sm text-[var(--text-primary)] leading-relaxed">
@@ -1049,15 +1165,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
+        {/* Cinta de hojas y rombos punteados antes del catálogo */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <CraftPatternDivider variant="leafDiamond" />
+        </div>
+
         {/* 5. ACCESO DIRECTO AL CATÁLOGO DE PRODUCTOS */}
-        <section className="py-14 sm:py-18 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="py-10 sm:py-14 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
             <GlassCard
               radius="lg"
+              floatingGlow
               className="p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
             >
               <div className="space-y-2 max-w-2xl">
-                <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
                   Catálogo completo Growy
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
@@ -1074,7 +1196,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   backgroundColor: 'var(--btn-navy-bg)',
                   color: 'var(--btn-navy-text)',
                 }}
-                className="min-h-[48px] px-7 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+                className="min-h-[46px] px-7 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] inline-flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
               >
                 <LayoutGrid className="w-4 h-4 shrink-0" />
                 <span>Explorar Productos</span>
@@ -1087,15 +1209,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 5B. PRIVACIDAD DE TUS DATOS Y SOPORTE HUMANO (4.1) */}
         <section
           id="confianza"
-          className="pb-16 sm:pb-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
+          className="pb-14 sm:pb-18 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
         >
           <ScrollReveal>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <SolidCard
                 radius="lg"
-                className="p-6 sm:p-8 space-y-3 border-[var(--pos-border)] bg-[var(--pos-soft)]/35"
+                shadowTone="lilac"
+                radiusTone="a"
+                className="p-6 sm:p-8 space-y-3"
               >
-                <div className="flex items-center gap-2.5 text-xs font-bold tracking-[0.04em] uppercase text-[var(--pos-text)]">
+                <div className="flex items-center gap-2.5 text-xs font-extrabold tracking-[0.04em] uppercase text-[var(--pos-text)]">
                   <Lock className="w-4 h-4 shrink-0" />
                   <span>Resguardo en Firebase · Sin acceso a tu banco</span>
                 </div>
@@ -1120,8 +1244,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               </SolidCard>
 
-              <SolidCard radius="lg" className="p-6 sm:p-8 space-y-4">
-                <div className="flex items-center gap-2.5 text-xs font-bold tracking-[0.04em] uppercase text-[var(--sec-text)]">
+              <SolidCard radius="lg" shadowTone="pink" radiusTone="b" className="p-6 sm:p-8 space-y-4">
+                <div className="flex items-center gap-2.5 text-xs font-extrabold tracking-[0.04em] uppercase text-[var(--sec-text)]">
                   <UserCheck className="w-4 h-4 shrink-0" />
                   <span>Acompañamiento real en Chile</span>
                 </div>
@@ -1143,7 +1267,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                   <a
                     href="#contacto"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-full border border-[var(--sec-border)] bg-[var(--bg-soft-alt)] hover:bg-[var(--sec-soft)] text-xs font-semibold text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-full border border-[var(--ink-border)] bg-[var(--bg-soft-alt)] hover:bg-[var(--bg-soft)] text-xs font-extrabold text-[var(--text-primary)] transition-colors whitespace-nowrap"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Enviar mensaje por correo</span>
@@ -1168,25 +1292,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </ScrollReveal>
 
             <StaggerSection inView className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {approvedTestimonials.map((t) => (
+              {approvedTestimonials.map((t, idx) => (
                 <StaggerItem key={t.id}>
                   <SolidCard
                     as="article"
                     interactive
+                    shadowTone={idx % 3 === 0 ? 'lilac' : idx % 3 === 1 ? 'peach' : 'pink'}
+                    radiusTone={idx % 2 === 0 ? 'a' : 'b'}
                     className="p-6 h-full flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-3">
-                      <Quote className="w-5 h-5 text-[var(--accent-strong)]" />
+                      <Quote className="w-5 h-5 text-[var(--editorial-crimson)]" />
                       <p className="text-sm text-[var(--text-primary)] leading-relaxed">
                         &ldquo;{t.quote}&rdquo;
                       </p>
                       {t.resultHighlight && (
-                        <p className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] text-[11px] font-bold text-[var(--pos-text)]">
-                          {t.resultHighlight}
+                        <p className="text-xs font-bold text-[var(--pos-text)]">
+                          Resultado: {t.resultHighlight}
                         </p>
                       )}
                     </div>
-                    <div className="pt-3 border-t border-[var(--border-hairline)] text-xs">
+                    <div className="pt-3 border-t border-[var(--ink-border)]/15 text-xs">
                       <p className="font-bold text-[var(--text-primary)]">{t.name}</p>
                       <p className="text-[var(--text-secondary)]">
                         {t.businessName}
@@ -1203,7 +1329,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 6. PRÓXIMAMENTE */}
         <section
           id="proximamente"
-          className="py-14 sm:py-20 bg-[var(--sec-soft)]/45 border-y border-[var(--border-hairline)] scroll-mt-24"
+          className="py-12 sm:py-16 scroll-mt-24"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <ScrollReveal className="max-w-2xl">
@@ -1222,7 +1348,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 'Nuevas herramientas en camino',
               ].map((hint, idx) => (
                 <StaggerItem key={idx}>
-                  <div className="p-7 rounded-[28px] bg-[var(--bg-surface)] border border-dashed border-[var(--sec-border)] flex flex-col items-start justify-between gap-6 h-full min-h-[156px]">
+                  <div
+                    className="p-7 bg-[var(--bg-surface)] border border-dashed border-[var(--ink-border)] rounded-[22px] shadow-xs flex flex-col items-start justify-between gap-6 h-full min-h-[156px]"
+                  >
                     <DoodleSparkleMotif className="w-7 h-7" />
                     <div className="space-y-1">
                       <p className="font-display text-xl font-extrabold text-[var(--text-primary)]">
@@ -1239,10 +1367,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <ScrollReveal>
               <form
                 onSubmit={handleNotifySubmit}
-                className="p-6 rounded-[28px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-[var(--glass-shadow)]"
+                className="p-6 rounded-[22px] bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-[var(--card-offset-shadow)] flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-[var(--text-primary)]">
+                  <p className="text-sm font-extrabold text-[var(--text-primary)]">
                     ¿Quieres enterarte cuando sumemos nuevas herramientas?
                   </p>
                   <p className="text-xs text-[var(--text-secondary)]">
@@ -1277,7 +1405,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       backgroundColor: 'var(--btn-navy-bg)',
                       color: 'var(--btn-navy-text)',
                     }}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 rounded-full hover:opacity-92 text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-60 transition-opacity"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] cursor-pointer whitespace-nowrap disabled:opacity-60 transition-transform hover:-translate-y-0.5 shadow-xs"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>{notifySending ? 'Guardando...' : 'Avisarme'}</span>
@@ -1288,46 +1416,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* 7. QUIÉN ESTÁ DETRÁS DE GROWY (franja oscura #1F1B2E + historia de José Ignacia) */}
+        {/* 7. QUIÉN ESTÁ DETRÁS DE GROWY (frase destacada sobre patrón suave + historia de José Ignacia) */}
         <section
           id="creador"
-          className="py-16 sm:py-22 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 scroll-mt-24"
+          className="py-12 sm:py-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 scroll-mt-24"
         >
-          {/* Franja oscura (#1F1B2E) con cita en Fraunces cursiva y botón Conocer la historia */}
+          {/* Frase destacada sobre patrón artesanal en tono suave */}
           <ScrollReveal>
-            <div className="growy-editorial-strip rounded-[36px] px-7 py-8 sm:px-10 sm:py-9 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-sm">
-              <div className="space-y-2 max-w-2xl">
-                <blockquote className="growy-editorial-phrase text-xl sm:text-2xl lg:text-[1.75rem] leading-snug text-white text-balance">
-                  &ldquo;{lc.breakevenClosingQuote}&rdquo;
-                </blockquote>
-                <p className="text-xs sm:text-sm text-[#CFC5EE] font-medium">
-                  {lc.creatorName} · {lc.creatorRole}
-                </p>
-              </div>
-              <a
-                href="#historia-creador"
-                style={{
-                  backgroundColor: 'var(--accent-coral)',
-                  color: 'var(--navy-ink)',
-                }}
-                className="inline-flex items-center justify-center min-h-[46px] px-7 py-3 rounded-full hover:opacity-92 text-sm font-bold transition-opacity whitespace-nowrap shrink-0 self-start lg:self-center"
-              >
-                {lc.creatorQuoteCta}
-              </a>
-            </div>
+            <CraftPatternQuote
+              quote={lc.breakevenClosingQuote}
+              author={`${lc.creatorName} · ${lc.creatorRole}`}
+              ctaLabel={lc.creatorQuoteCta}
+              ctaHref="#historia-creador"
+              variant="leafDiamond"
+            />
           </ScrollReveal>
 
           {/* Historia de José Ignacia */}
           <ScrollReveal>
-            <GlassCard id="historia-creador" radius="lg" className="p-7 sm:p-11 space-y-6 scroll-mt-24">
+            <GlassCard id="historia-creador" radius="lg" shadowTone="lilac" radiusTone="a" className="p-7 sm:p-11 space-y-6 scroll-mt-24">
               <div className="space-y-2 max-w-3xl">
-                <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
                   {lc.creatorEyebrow}
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
                   <EditorialText text={lc.creatorTitle} />
                 </h2>
-                <p className="text-sm font-semibold text-[var(--pos-text)]">
+                <p className="text-sm font-bold text-[var(--pos-text)]">
                   {lc.creatorName} · {lc.creatorRole}
                 </p>
               </div>
@@ -1338,21 +1453,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 ))}
               </div>
 
-              <p className="text-xs font-medium text-[var(--text-secondary)] pt-3 border-t border-[var(--border-hairline)]">
+              <p className="text-xs font-semibold text-[var(--text-secondary)] pt-3 border-t border-[var(--ink-border)]/15">
                 {lc.creatorClosingNote}
               </p>
             </GlassCard>
           </ScrollReveal>
         </section>
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <GrowyDivider />
-        </div>
-
         {/* 7B. GUÍAS PARA PYMES / ESTRUCTURA BLOG (4.4) */}
         <section
           id="guias"
-          className="py-14 sm:py-18 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-24"
+          className="py-12 sm:py-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-24"
         >
           <SectionTitle
             eyebrow="Guías prácticas para pymes · Blog"
@@ -1370,10 +1481,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="px-3 py-1 rounded-full bg-[var(--sec-soft)] border border-[var(--sec-border)] font-bold text-[var(--sec-text)]">
+                    <span className="font-editorial italic font-medium text-[var(--editorial-crimson)]">
                       {post.category}
                     </span>
-                    <span className="font-mono text-[var(--text-secondary)]">
+                    <span className="font-mono font-bold text-[var(--text-secondary)]">
                       {post.readingTime}
                     </span>
                   </div>
@@ -1388,7 +1499,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedBlogPost(post)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-strong)] hover:underline cursor-pointer self-start min-h-[38px]"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--editorial-crimson)] hover:underline cursor-pointer self-start min-h-[38px]"
                 >
                   <span>Leer guía completa</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1401,7 +1512,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 8. PREGUNTAS FRECUENTES */}
         <section
           id="faq"
-          className="py-16 sm:py-22 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-24"
+          className="py-14 sm:py-16 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-24"
         >
           <SectionTitle
             eyebrow="Preguntas frecuentes"
@@ -1427,10 +1538,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => setFaqCat(cat)}
-                className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold border border-[var(--ink-border)] transition-colors cursor-pointer ${
                   faqCat === cat
-                    ? 'bg-[var(--btn-navy-bg)] border-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-                    : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-soft)]'
+                    ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[#C6B1F8]/35'
                 }`}
               >
                 {FAQ_CAT_LABELS[cat]}
@@ -1444,12 +1555,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 No encontramos preguntas que coincidan con tu búsqueda.
               </SolidCard>
             ) : (
-              filteredFaqs.map((faq) => {
+              filteredFaqs.map((faq, idx) => {
                 const isOpen = openFaqId === faq.id;
                 return (
                   <div
                     key={faq.id}
-                    className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] overflow-hidden"
+                    className={`${
+                      idx % 2 === 0 ? 'growy-craft-radius-a' : 'growy-craft-radius-b'
+                    } growy-solid overflow-hidden`}
                   >
                     <button
                       type="button"
@@ -1457,11 +1570,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       className="w-full min-h-[54px] px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
                       aria-expanded={isOpen}
                     >
-                      <span className="font-semibold text-sm sm:text-base text-[var(--text-primary)]">
+                      <span className="font-bold text-sm sm:text-base text-[var(--text-primary)]">
                         {faq.question}
                       </span>
                       <ChevronDown
-                        className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-200 ${
+                        className={`w-4 h-4 text-[var(--text-primary)] shrink-0 transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -1492,7 +1605,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               type="button"
               onClick={() => setShowInstallGuide((prev) => !prev)}
               aria-expanded={showInstallGuide}
-              className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--sec-text)] hover:underline cursor-pointer min-h-[36px]"
+              className="inline-flex items-center gap-2 text-xs font-bold text-[var(--sec-text)] hover:underline cursor-pointer min-h-[36px]"
             >
               <Smartphone className="w-4 h-4" />
               <span>
@@ -1512,7 +1625,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 9. CIERRE CON LLAMADA A LA ACCIÓN Y CONTACTO */}
         <section
           id="contacto"
-          className="py-16 sm:py-22 bg-[var(--sec-soft)]/45 border-t border-[var(--border-hairline)] scroll-mt-24"
+          className="py-14 sm:py-18 scroll-mt-24"
         >
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             {/* Llamada a la acción de cierre */}
@@ -1532,7 +1645,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     backgroundColor: 'var(--btn-navy-bg)',
                     color: 'var(--btn-navy-text)',
                   }}
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-full hover:opacity-92 text-sm font-bold transition-opacity whitespace-nowrap shadow-xs cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[46px] px-7 py-2.5 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] transition-transform hover:-translate-y-0.5 whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   <span>Ver Productos</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1541,7 +1654,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   type="button"
                   onClick={onLoginClick}
                   disabled={authLoading}
-                  className="inline-flex items-center justify-center min-h-[48px] px-6 py-3 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)] text-sm font-semibold text-[var(--text-primary)] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center min-h-[46px] px-6 py-2.5 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[#F5BE49]/35 text-xs font-extrabold uppercase tracking-[0.04em] text-[var(--text-primary)] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
                   {isSignedIn ? 'Ir a mi cuenta' : 'Entrar con Google o correo'}
                 </button>
@@ -1550,11 +1663,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             {/* Formulario de contacto y soporte */}
             <ScrollReveal>
-              <GlassCard radius="lg" className="max-w-3xl mx-auto p-6 sm:p-9">
+              <GlassCard radius="lg" shadowTone="pink" radiusTone="b" className="max-w-3xl mx-auto p-6 sm:p-9">
                 <form onSubmit={handleContactSubmit} className="space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1">
-                      <p className="text-xs font-bold tracking-[0.04em] uppercase text-[var(--sec-text)]">
+                      <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
                         Contacto directo humano
                       </p>
                       <h3 className="font-display text-2xl font-extrabold text-[var(--text-primary)]">
@@ -1567,7 +1680,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {whatsappHref && (
                       <ChipLink
                         variant="sage"
-                        label="WhatsApp *directo*"
+                        label="WhatsApp directo"
                         href={whatsappHref}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -1578,7 +1691,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   {contactFeedback && (
                     <p
-                      className={`text-xs font-semibold p-3 rounded-2xl ${
+                      className={`text-xs font-semibold p-3 rounded-2xl border border-[var(--ink-border)] ${
                         contactFeedback.type === 'ok'
                           ? 'bg-[var(--pos-soft)] text-[var(--pos-text)]'
                           : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
@@ -1589,7 +1702,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
 
                   <div>
-                    <span className="block text-xs font-semibold mb-1.5 text-[var(--text-primary)]">
+                    <span className="block text-xs font-bold mb-1.5 text-[var(--text-primary)]">
                       Tipo de mensaje
                     </span>
                     <div className="grid grid-cols-3 gap-2 max-w-md">
@@ -1604,10 +1717,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => setContactType(opt.id)}
-                          className={`min-h-[40px] px-3 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          className={`min-h-[40px] px-3 rounded-full text-xs font-bold border border-[var(--ink-border)] transition-colors cursor-pointer ${
                             contactType === opt.id
-                              ? 'bg-[var(--btn-navy-bg)] border-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
-                              : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                              ? 'bg-[var(--btn-navy-bg)] text-[var(--btn-navy-text)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[#C6B1F8]/35'
                           }`}
                         >
                           {opt.label}
@@ -1618,7 +1731,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Tu nombre</label>
+                      <label className="block text-xs font-bold mb-1">Tu nombre</label>
                       <input
                         type="text"
                         value={contactName}
@@ -1627,7 +1740,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1">
+                      <label className="block text-xs font-bold mb-1">
                         Tu correo electrónico
                       </label>
                       <input
@@ -1640,7 +1753,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Asunto</label>
+                    <label className="block text-xs font-bold mb-1">Asunto</label>
                     <input
                       type="text"
                       placeholder="Ej. Consulta sobre Equilibrio o activación de compra"
@@ -1651,7 +1764,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Mensaje</label>
+                    <label className="block text-xs font-bold mb-1">Mensaje</label>
                     <textarea
                       rows={3}
                       value={contactMsg}
@@ -1662,14 +1775,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold">
+                      <span className="text-xs font-bold">
                         Adjuntar comprobante o imagen (opcional, máx. {MAX_SUPPORT_ATTACHMENTS})
                       </span>
                       <button
                         type="button"
                         onClick={() => contactFileRef.current?.click()}
                         disabled={contactAttachments.length >= MAX_SUPPORT_ATTACHMENTS}
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         <Paperclip className="w-3.5 h-3.5" />
                         <span>Adjuntar imagen o PDF</span>
@@ -1695,7 +1808,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         {contactAttachments.map((att, idx) => (
                           <div
                             key={`${att.name}-${idx}`}
-                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs bg-[var(--bg-surface)]"
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[var(--ink-border)] text-xs bg-[var(--bg-surface)]"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <FileText className="w-4 h-4 shrink-0" />
@@ -1727,7 +1840,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       backgroundColor: 'var(--btn-navy-bg)',
                       color: 'var(--btn-navy-text)',
                     }}
-                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-7 py-2.5 rounded-full text-sm font-bold transition-opacity cursor-pointer disabled:opacity-60 hover:opacity-92"
+                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-7 py-2.5 rounded-full border border-[var(--ink-border)] text-xs font-extrabold uppercase tracking-[0.04em] transition-transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-60 shadow-xs"
                   >
                     <Send className="w-4 h-4" />
                     <span>{contactSending ? 'Enviando...' : 'Enviar mensaje'}</span>
@@ -1737,39 +1850,77 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </ScrollReveal>
           </div>
         </section>
+
+        {/* Franja oscura de cierre con "con calma." y cenefa xilográfica (Página 3 de la lámina) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10">
+          <CraftClosingDarkQuote />
+        </section>
       </main>
 
-      {/* PIE DE PÁGINA CON TÉRMINOS Y PRIVACIDAD (espacio inferior en móvil para el dock flotante) */}
-      <footer className="relative z-10 border-t border-[var(--border-hairline)] pt-8 pb-28 md:pb-8 bg-[var(--bg-canvas)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-secondary)]">
-          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4">
-            <GrowyLogoMark size="sm" showSlogan />
-            <span>{config.contactEmail}</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            <button
-              type="button"
-              onClick={() => setLegalModal('privacy')}
-              className="hover:underline cursor-pointer min-h-[36px]"
-            >
-              Aviso de privacidad
-            </button>
-            <button
-              type="button"
-              onClick={() => setLegalModal('terms')}
-              className="hover:underline cursor-pointer min-h-[36px]"
-            >
-              Términos de uso
-            </button>
-            {config.excelActive !== false && (
+      {/* PIE DE PÁGINA LIMPIO (Página 3 de la lámina) */}
+      <footer className="relative z-10 border-t border-[var(--border-subtle)] pt-8 pb-28 md:pb-10 bg-[var(--bg-canvas)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 text-xs text-[var(--text-secondary)]">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <GrowyCharacterArtwork className="w-8 h-8 shrink-0 select-none" />
+              <GrowyLogoMark size="sm" />
+              <span className="hidden sm:inline opacity-75">· {config.contactEmail}</span>
+            </div>
+
+            <nav aria-label="Navegación pie de página" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-semibold">
+              <a href="#inicio" className="hover:text-[var(--text-primary)] transition-colors">
+                Inicio
+              </a>
               <button
                 type="button"
-                onClick={() => setLegalModal('excel_license')}
-                className="hover:underline cursor-pointer min-h-[36px]"
+                onClick={() => onOpenProductsPage()}
+                className="hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                Licencia Excel
+                Productos
               </button>
-            )}
+              <a href="#punto-de-equilibrio" className="hover:text-[var(--text-primary)] transition-colors">
+                Punto de equilibrio
+              </a>
+              <a href="#creador" className="hover:text-[var(--text-primary)] transition-colors">
+                Quién soy
+              </a>
+              <a href="#guias" className="hover:text-[var(--text-primary)] transition-colors">
+                Guías
+              </a>
+              <a href="#faq" className="hover:text-[var(--text-primary)] transition-colors">
+                Preguntas
+              </a>
+            </nav>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)]/70">
+            <span className="sm:hidden">{config.contactEmail}</span>
+            <span className="hidden sm:inline opacity-80">Impulso el crecimiento de tu negocio</span>
+            <div className="flex flex-wrap items-center gap-5">
+              <button
+                type="button"
+                onClick={() => setLegalModal('privacy')}
+                className="hover:underline cursor-pointer min-h-[32px]"
+              >
+                Aviso de privacidad
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModal('terms')}
+                className="hover:underline cursor-pointer min-h-[32px]"
+              >
+                Términos de uso
+              </button>
+              {config.excelActive !== false && (
+                <button
+                  type="button"
+                  onClick={() => setLegalModal('excel_license')}
+                  className="hover:underline cursor-pointer min-h-[32px]"
+                >
+                  Licencia Excel
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </footer>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Laptop, ShieldCheck, ShoppingBag, Smartphone } from 'lucide-react';
+import { CraftEthnicCornerAccent } from './CraftPatterns';
 import { GlassCard } from './design-system/GlassCard';
 import { EditorialText } from './design-system/SectionTitle';
 import { EquilibrioProductIcon } from './GrowyMotifs';
@@ -71,6 +72,7 @@ export const ProductShowcaseCard: React.FC<ProductShowcaseCardProps> = ({
     <GlassCard
       as="article"
       radius="lg"
+      floatingGlow
       className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
     >
       {/* Columna izquierda: información del producto, beneficios y compra */}
@@ -80,15 +82,7 @@ export const ProductShowcaseCard: React.FC<ProductShowcaseCardProps> = ({
             {icon ? (
               <div className="shrink-0">{icon}</div>
             ) : iconSrc ? (
-              <div className="w-16 h-16 inline-flex items-center justify-center shrink-0">
-                <img
-                  src={iconSrc}
-                  alt={`Ícono de ${title}`}
-                  className="w-full h-full object-contain drop-shadow-sm block"
-                  draggable={false}
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+              <EquilibrioProductIcon size="lg" />
             ) : null}
             <div>
               <p className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--sec-text)]">
@@ -106,8 +100,8 @@ export const ProductShowcaseCard: React.FC<ProductShowcaseCardProps> = ({
         <ul className="space-y-3 text-sm text-[var(--text-primary)]">
           {features.map((feat) => (
             <li key={feat} className="flex items-start gap-3 leading-relaxed">
-              <span className="w-5 h-5 rounded-full bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-center shrink-0 mt-0.5">
-                <Check className="w-3 h-3 text-[var(--pos-text)]" strokeWidth={2.5} />
+              <span className="w-5 h-5 rounded-full bg-[var(--pos-soft)] border border-[var(--ink-border)] flex items-center justify-center shrink-0 mt-0.5">
+                <Check className="w-3 h-3 text-[var(--pos-text)]" strokeWidth={2.7} />
               </span>
               <span>{feat}</span>
             </li>
@@ -115,7 +109,7 @@ export const ProductShowcaseCard: React.FC<ProductShowcaseCardProps> = ({
         </ul>
 
         {/* Bloque de planes (Mensual y Anual dinámicos desde appConfig) + CTA */}
-        <div className="p-5 sm:p-6 rounded-[28px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-4">
+        <div className="p-5 sm:p-6 growy-craft-radius-b bg-[var(--bg-surface)] border border-[var(--ink-border)]/75 growy-dashboard-float space-y-4">
           {priceComparisonText && (
             <p className="text-xs font-semibold text-[var(--text-primary)] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] rounded-2xl px-4 py-2.5 leading-relaxed">
               {priceComparisonText}
@@ -179,7 +173,7 @@ export const ProductShowcaseCard: React.FC<ProductShowcaseCardProps> = ({
               </div>
 
               {/* Plan Anual (destacado con etiqueta coral) */}
-              <div className="p-4 rounded-[24px] bg-[var(--pos-soft)] border-2 border-[var(--pos-border)] flex flex-col justify-between gap-3.5">
+              <div className="p-4 rounded-[24px] bg-[var(--pos-soft)] border border-[var(--pos-border)] flex flex-col justify-between gap-3.5">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--pos-text)]">
@@ -352,8 +346,9 @@ export const EquilibrioProductMockup: React.FC = () => {
   const [view, setView] = useState<'equilibrio' | 'proyeccion' | 'dispositivos'>('equilibrio');
 
   return (
-    <div className="rounded-[28px] border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="growy-ambient-halo relative overflow-hidden rounded-[28px] border border-[var(--ink-border)]/45 bg-[var(--bg-soft-alt)] p-4 sm:p-6 space-y-4">
+      <CraftEthnicCornerAccent variant="fanBrush" opacity={0.08} className="-top-2 -right-2" />
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
           <EquilibrioProductIcon size="xs" />
           <span>Vista previa del panel · Equilibrio</span>
@@ -384,7 +379,7 @@ export const EquilibrioProductMockup: React.FC = () => {
       </div>
 
       {view === 'equilibrio' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-4">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Resumen mensual</p>
@@ -438,7 +433,7 @@ export const EquilibrioProductMockup: React.FC = () => {
       )}
 
       {view === 'proyeccion' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Proyección mes a mes</p>
@@ -483,7 +478,7 @@ export const EquilibrioProductMockup: React.FC = () => {
       )}
 
       {view === 'dispositivos' && (
-        <div className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-5 space-y-4">
+        <div className="growy-dashboard-float relative z-10 rounded-[24px] bg-[var(--bg-surface)] border border-[var(--ink-border)]/65 p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-4 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] space-y-2">
               <Laptop className="w-5 h-5 text-[var(--pos-text)]" />

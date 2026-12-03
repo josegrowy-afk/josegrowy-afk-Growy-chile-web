@@ -16,6 +16,7 @@ import {
   calculatePriceSensitivityTable,
 } from '../finance/phase2Insights';
 import type { BusinessWorkspace, ProductItem } from '../types/finance';
+import { CraftEthnicCornerAccent } from './CraftPatterns';
 import { DoodleSparkleMotif, EquilibrioProductIcon, GrowyDivider } from './GrowyMotifs';
 import { GlassCard, SectionTitle, SolidCard } from './design-system';
 
@@ -298,7 +299,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
       {/* Entradas principales + Resultado hero */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <SolidCard className="lg:col-span-5 p-5 sm:p-6 space-y-5">
+        <SolidCard floatingGlow className="lg:col-span-5 p-5 sm:p-6 space-y-5">
           <div>
             <label
               htmlFor="target-profit-input"
@@ -406,8 +407,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         </SolidCard>
 
         {/* Tarjeta resumen de resultados */}
-        <GlassCard className="lg:col-span-7 p-6 sm:p-7 flex flex-col justify-between">
-          <div>
+        <GlassCard floatingGlow className="relative overflow-hidden lg:col-span-7 p-6 sm:p-7 flex flex-col justify-between">
+          <CraftEthnicCornerAccent variant="fanBrush" opacity={0.07} />
+          <div className="relative z-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--sec-text)]">
                 <DoodleSparkleMotif className="w-4 h-4 shrink-0" />
@@ -547,7 +549,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       </div>
 
       {/* Sliders dinámicos: ajuste por producto + simulador global "¿Y si...?" */}
-      <SolidCard className="p-5 sm:p-6">
+      <SolidCard floatingGlow className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Sliders className="w-5 h-5 text-[var(--accent-strong)] shrink-0" />
@@ -932,7 +934,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
       {/* Análisis individual por producto */}
       {activeResult.perProduct.length > 0 && (
-        <SolidCard className="p-5 sm:p-6">
+        <SolidCard floatingGlow className="p-5 sm:p-6">
           <SectionTitle
             as="h2"
             size="sm"

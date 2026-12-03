@@ -10,10 +10,12 @@ interface HeroBannerProps {
   headline: string;
   headlineSize?: 'greeting' | 'landing';
   eyebrow?: string;
+  eyebrowAside?: React.ReactNode;
   subtitle?: string;
   chips?: HeroBannerChip[];
   rightSlot?: React.ReactNode;
   bottomSlot?: React.ReactNode;
+  highlightItalic?: boolean;
   className?: string;
 }
 
@@ -21,49 +23,48 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   headline,
   headlineSize = 'greeting',
   eyebrow,
+  eyebrowAside,
   subtitle,
   chips,
   rightSlot,
   bottomSlot,
+  highlightItalic = false,
   className = '',
 }) => {
   const headlineSizeClass =
     headlineSize === 'greeting'
-      ? 'text-[44px] sm:text-[62px] lg:text-[88px] xl:text-[94px] leading-[0.98]'
-      : 'text-[38px] sm:text-[54px] lg:text-[66px] leading-[1.03]';
+      ? 'text-[42px] sm:text-[58px] lg:text-[78px] leading-[0.98]'
+      : 'text-[40px] sm:text-[52px] lg:text-[62px] leading-[1.02] tracking-[-0.028em]';
 
   return (
-    <section
-      className={`growy-banner-surface p-6 sm:p-10 lg:p-12 shadow-[var(--glass-shadow)] ${className}`}
-    >
-      {/* Grano sutil en CSS (desactivado en Formal) */}
-      <div className="growy-banner-grain" aria-hidden="true" />
-
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
+    <section className={`growy-banner-surface ${className}`}>
+      <div className="relative z-10 py-6 sm:py-9 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
         <div
           className={`${
-            rightSlot ? 'lg:col-span-8' : 'lg:col-span-12'
+            rightSlot ? 'lg:col-span-6' : 'lg:col-span-12'
           } space-y-5 min-w-0`}
         >
-          {eyebrow && (
-            <p
-              className="text-xs font-extrabold tracking-[0.06em] uppercase"
-              style={{ color: 'var(--hero-sub-ink)' }}
-            >
-              {eyebrow}
-            </p>
+          {(eyebrow || eyebrowAside) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              {eyebrow && (
+                <p className="font-editorial italic text-sm sm:text-base font-medium text-[var(--editorial-crimson)]">
+                  {eyebrow}
+                </p>
+              )}
+              {eyebrowAside}
+            </div>
           )}
 
           <h1
-            className={`font-display font-extrabold tracking-tight text-balance ${headlineSizeClass}`}
+            className={`font-display font-extrabold text-balance ${headlineSizeClass}`}
             style={{ color: 'var(--hero-ink)' }}
           >
-            <EditorialText text={headline} />
+            <EditorialText text={headline} highlightItalic={highlightItalic} />
           </h1>
 
           {subtitle && (
             <p
-              className="text-base sm:text-lg max-w-2xl leading-relaxed font-medium"
+              className="text-sm sm:text-base lg:text-[17px] max-w-xl leading-relaxed font-normal"
               style={{ color: 'var(--hero-sub-ink)' }}
             >
               {subtitle}
@@ -82,7 +83,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         </div>
 
         {rightSlot && (
-          <div className="lg:col-span-4 flex items-center justify-center lg:justify-end">
+          <div className="lg:col-span-6 flex items-center justify-center lg:justify-end">
             {rightSlot}
           </div>
         )}

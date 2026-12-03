@@ -606,7 +606,7 @@ export const CatalogAndCostsView: React.FC<CatalogAndCostsViewProps> = ({
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <SolidCard className="lg:col-span-5 p-6">
+          <SolidCard floatingGlow className="lg:col-span-5 p-6">
             <form onSubmit={handleSaveCost} className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -733,7 +733,7 @@ export const CatalogAndCostsView: React.FC<CatalogAndCostsViewProps> = ({
             </form>
           </SolidCard>
 
-          <SolidCard className="lg:col-span-7 p-6">
+          <SolidCard floatingGlow className="lg:col-span-7 p-6">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)] mb-3">
               Listado de costos fijos ({filteredFixedCosts.length})
             </h2>
@@ -816,7 +816,7 @@ export const CatalogAndCostsView: React.FC<CatalogAndCostsViewProps> = ({
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <SolidCard className="lg:col-span-5 p-6">
+          <SolidCard floatingGlow className="lg:col-span-5 p-6">
             <form ref={productFormRef} onSubmit={handleSaveProduct} className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -1192,7 +1192,7 @@ export const CatalogAndCostsView: React.FC<CatalogAndCostsViewProps> = ({
             </form>
           </SolidCard>
 
-          <SolidCard className="lg:col-span-7 p-6">
+          <SolidCard floatingGlow className="lg:col-span-7 p-6">
             <h3 className="font-display text-lg font-bold text-[var(--text-primary)] mb-3">
               Productos y servicios ({filteredProducts.length})
             </h3>
@@ -1318,7 +1318,7 @@ export const CatalogAndCostsView: React.FC<CatalogAndCostsViewProps> = ({
 
       {/* SECCIÓN 3: RENTABILIDAD POR PRODUCTO, PARETO 80/20 Y MARGEN POR HORA */}
       {business.products.length > 0 && (
-        <SolidCard as="section" className="p-6 space-y-5">
+        <SolidCard as="section" floatingGlow className="p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">

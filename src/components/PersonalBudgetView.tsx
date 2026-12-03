@@ -54,7 +54,12 @@ import type {
 } from '../types/personalBudget';
 import { exportPersonalBudgetToPDF } from '../utils/exportPersonalBudgetPdf';
 import { ChartCanvas } from './ChartCanvas';
-import { EditorialText, GlassCard, HeroBanner, SectionTitle, SolidCard } from './design-system';
+import {
+  CraftEthnicCornerAccent,
+  CraftPatternDivider,
+  CraftStampBadge,
+} from './CraftPatterns';
+import { GlassCard, HeroBanner, SectionTitle, SolidCard } from './design-system';
 import { PersonalBudgetWizard } from './PersonalBudgetWizard';
 
 type PersonalBudgetTab =
@@ -532,69 +537,79 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
         headline="Presupuesto Personal para *Creadores* de Grandes Ideas"
         subtitle="Ordena tus finanzas personales en CLP, fija cuánto recibes al mes y protege la caja de tu pyme evitando retiros improvisados o cuentas mezcladas."
         rightSlot={
-          <div className="w-full max-w-[320px] rounded-[26px] bg-white/70 dark:bg-[#1f1b2e]/85 border border-white/75 p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#1f1b2e] dark:text-[#fff7f3]">
-              <span>Mes activo</span>
-              <span className="font-mono tabular-nums text-[var(--accent-strong)]">
-                {formatPersonalMonthLabel(activeMonth)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setState((p) => ({ ...p, activeMonth: shiftPersonalMonth(activeMonth, -1) }))
-                }
-                aria-label="Mes anterior"
-                className="min-w-[38px] min-h-[38px] rounded-full bg-white dark:bg-[#272139] border border-[#1f1b2e]/12 flex items-center justify-center cursor-pointer hover:opacity-85"
-              >
-                <ChevronLeft className="w-4 h-4 text-[var(--text-primary)]" />
-              </button>
-              <input
-                type="month"
-                value={activeMonth}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setState((p) => ({ ...p, activeMonth: e.target.value }));
-                  }
-                }}
-                aria-label="Seleccionar mes"
-                className="boho-input !min-h-[38px] !py-1 !px-3 text-xs font-mono font-bold text-center flex-1"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setState((p) => ({ ...p, activeMonth: shiftPersonalMonth(activeMonth, 1) }))
-                }
-                aria-label="Mes siguiente"
-                className="min-w-[38px] min-h-[38px] rounded-full bg-white dark:bg-[#272139] border border-[#1f1b2e]/12 flex items-center justify-center cursor-pointer hover:opacity-85"
-              >
-                <ChevronRight className="w-4 h-4 text-[var(--text-primary)]" />
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1 print:hidden">
-              <button
-                type="button"
-                onClick={() => setShowWizard(true)}
-                style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
-                className="flex-1 min-h-[40px] px-3.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-92 whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{state.wizardCompleted ? 'Asistente guiado' : 'Iniciar asistente'}</span>
-              </button>
-              {onGoToEquilibrio && (
-                <button
-                  type="button"
-                  onClick={onGoToEquilibrio}
-                  className="min-h-[40px] px-3.5 rounded-full bg-white/90 text-[#1f1b2e] border border-[#1f1b2e]/15 text-xs font-bold cursor-pointer hover:bg-white whitespace-nowrap"
-                >
-                  {equilibrioLabel}
-                </button>
-              )}
+          <div className="growy-ambient-halo w-full max-w-[336px]">
+            <div className="growy-dashboard-float relative z-10 overflow-hidden w-full p-4 sm:p-5 space-y-3">
+              <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.08} className="-top-2 -right-2" />
+              <div className="relative z-10 space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#1f1b2e] dark:text-[#fff7f3]">
+                  <span className="inline-flex items-center gap-2">
+                    <CraftStampBadge variant="fret-lilac" className="scale-75 -ml-1 shrink-0" />
+                    <span>Mes activo</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--accent-strong)]">
+                    {formatPersonalMonthLabel(activeMonth)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setState((p) => ({ ...p, activeMonth: shiftPersonalMonth(activeMonth, -1) }))
+                    }
+                    aria-label="Mes anterior"
+                    className="min-w-[38px] min-h-[38px] rounded-full bg-white dark:bg-[#272139] border border-[#1f1b2e]/12 flex items-center justify-center cursor-pointer hover:opacity-85"
+                  >
+                    <ChevronLeft className="w-4 h-4 text-[var(--text-primary)]" />
+                  </button>
+                  <input
+                    type="month"
+                    value={activeMonth}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setState((p) => ({ ...p, activeMonth: e.target.value }));
+                      }
+                    }}
+                    aria-label="Seleccionar mes"
+                    className="boho-input !min-h-[38px] !py-1 !px-3 text-xs font-mono font-bold text-center flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setState((p) => ({ ...p, activeMonth: shiftPersonalMonth(activeMonth, 1) }))
+                    }
+                    aria-label="Mes siguiente"
+                    className="min-w-[38px] min-h-[38px] rounded-full bg-white dark:bg-[#272139] border border-[#1f1b2e]/12 flex items-center justify-center cursor-pointer hover:opacity-85"
+                  >
+                    <ChevronRight className="w-4 h-4 text-[var(--text-primary)]" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowWizard(true)}
+                    style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
+                    className="flex-1 min-h-[40px] px-3.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-92 whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{state.wizardCompleted ? 'Asistente guiado' : 'Iniciar asistente'}</span>
+                  </button>
+                  {onGoToEquilibrio && (
+                    <button
+                      type="button"
+                      onClick={onGoToEquilibrio}
+                      className="min-h-[40px] px-3.5 rounded-full bg-white/90 text-[#1f1b2e] border border-[#1f1b2e]/15 text-xs font-bold cursor-pointer hover:bg-white whitespace-nowrap"
+                    >
+                      {equilibrioLabel}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         }
       />
+
+      <CraftPatternDivider variant="ikatWeave" />
 
       {/* Barra de utilidades: Ejemplo, Desde cero, PDF, Imprimir y Aviso */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -724,7 +739,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
 
           {/* 5 Tarjetas principales */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <SolidCard className="p-4 space-y-1">
+            <SolidCard floatingGlow className="p-4 space-y-1">
               <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                 <span className="font-semibold">Ingresos del mes</span>
                 <TrendingUp className="w-4 h-4 text-[var(--pos-text)]" />
@@ -737,7 +752,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               </p>
             </SolidCard>
 
-            <SolidCard className="p-4 space-y-1">
+            <SolidCard floatingGlow className="p-4 space-y-1">
               <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                 <span className="font-semibold">Gastos reales</span>
                 <Wallet className="w-4 h-4 text-[var(--accent-strong)]" />
@@ -750,7 +765,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               </p>
             </SolidCard>
 
-            <SolidCard className="p-4 space-y-1">
+            <SolidCard floatingGlow className="p-4 space-y-1">
               <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                 <span className="font-semibold">Ahorro del mes</span>
                 <PiggyBank className="w-4 h-4 text-[var(--pos-text)]" />
@@ -763,7 +778,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               </p>
             </SolidCard>
 
-            <SolidCard className="p-4 space-y-1">
+            <SolidCard floatingGlow className="p-4 space-y-1">
               <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                 <span className="font-semibold">Deudas</span>
                 <CreditCard className="w-4 h-4 text-[var(--sec-text)]" />
@@ -777,6 +792,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
             </SolidCard>
 
             <SolidCard
+              floatingGlow
               className={`p-4 space-y-1 ${
                 evaluation.freeBalanceReal < 0
                   ? '!bg-[var(--danger-soft)] !border-[var(--accent-soft-border)]'
@@ -798,7 +814,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
 
           {/* Alertas automáticas */}
           {evaluation.alerts.length > 0 && (
-            <SolidCard radius="lg" className="p-5 sm:p-6 space-y-3.5">
+            <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2">
                   <ShieldAlert className="w-5 h-5 text-[var(--danger-text)]" />
@@ -835,7 +851,12 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
 
           {/* Gráfico Planificado vs Real + Semáforo por categoría */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            <SolidCard radius="lg" className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <SolidCard
+              radius="lg"
+              floatingGlow
+              className="relative overflow-hidden lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4"
+            >
+              <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.05} />
               <div className="space-y-1">
                 <SectionTitle
                   eyebrow="Comparación del mes"
@@ -853,7 +874,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               />
             </SolidCard>
 
-            <SolidCard radius="lg" className="lg:col-span-7 p-5 sm:p-6 space-y-4">
+            <SolidCard radius="lg" floatingGlow className="lg:col-span-7 p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SectionTitle
                   eyebrow="Control por categoría"
@@ -929,8 +950,9 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           </div>
 
           {/* Diagnóstico financiero del perfil */}
-          <GlassCard radius="lg" className="p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <GlassCard radius="lg" floatingGlow className="relative overflow-hidden p-5 sm:p-6 space-y-4">
+            <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.06} className="-top-2 -right-2" />
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
                 Diagnóstico financiero de tu perfil
               </h3>
@@ -942,7 +964,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
                 Actualizar diagnóstico
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <p className="text-xs font-bold text-[var(--pos-text)] uppercase tracking-wide">
                   3 Fortalezas
@@ -978,7 +1000,8 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
       {activeTab === 'ingresos' && (
         <div className="space-y-6">
           {/* Regla de monto fijo desde la pyme */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="relative overflow-hidden p-5 sm:p-6 space-y-4">
+            <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.05} className="-top-2 -right-2" />
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -1034,7 +1057,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           </SolidCard>
 
           {/* Formulario nuevo ingreso */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
               Registrar ingreso personal
             </h3>
@@ -1134,7 +1157,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
 
           {/* Listados separados: Fijos vs Variables */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+            <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -1206,7 +1229,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               )}
             </SolidCard>
 
-            <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+            <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -1285,7 +1308,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
       {activeTab === 'gastos' && (
         <div className="space-y-6">
           {/* Registrar gasto real */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
               Registrar gasto del mes
             </h3>
@@ -1387,7 +1410,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           {(['fixed', 'variable'] as const).map((kind) => {
             const list = evaluation.categories.filter((c) => c.category.kind === kind);
             return (
-              <SolidCard key={kind} radius="lg" className="p-5 sm:p-6 space-y-4">
+              <SolidCard key={kind} radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
@@ -1511,7 +1534,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
 
           {/* Agregar nueva categoría + Movimientos del mes */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <SolidCard radius="lg" className="lg:col-span-5 p-5 sm:p-6 space-y-4">
+            <SolidCard radius="lg" floatingGlow className="lg:col-span-5 p-5 sm:p-6 space-y-4">
               <h4 className="font-display text-base font-extrabold text-[var(--text-primary)]">
                 Agregar categoría personalizada
               </h4>
@@ -1582,7 +1605,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
               </form>
             </SolidCard>
 
-            <SolidCard radius="lg" className="lg:col-span-7 p-5 sm:p-6 space-y-4">
+            <SolidCard radius="lg" floatingGlow className="lg:col-span-7 p-5 sm:p-6 space-y-4">
               <h4 className="font-display text-base font-extrabold text-[var(--text-primary)]">
                 Movimientos de gastos ({formatPersonalMonthLabel(activeMonth)})
               </h4>
@@ -1647,7 +1670,8 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
       {activeTab === 'ahorro_deudas' && (
         <div className="space-y-6">
           {/* Fondo de emergencia / estabilización */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="relative overflow-hidden p-5 sm:p-6 space-y-4">
+            <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.05} className="-top-2 -right-2" />
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wide text-[var(--pos-text)]">
@@ -1736,7 +1760,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           {/* Metas personales + Deudas */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Metas */}
-            <SolidCard radius="lg" className="lg:col-span-6 p-5 sm:p-6 space-y-5">
+            <SolidCard radius="lg" floatingGlow className="lg:col-span-6 p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2">
@@ -1869,7 +1893,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
             </SolidCard>
 
             {/* Deudas + Aval pyme */}
-            <SolidCard radius="lg" className="lg:col-span-6 p-5 sm:p-6 space-y-5">
+            <SolidCard radius="lg" floatingGlow className="lg:col-span-6 p-5 sm:p-6 space-y-5">
               <div className="space-y-1">
                 <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2">
                   <Flame className="w-4 h-4 text-[var(--danger-text)]" />
@@ -2085,7 +2109,8 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
       {/* PESTAÑA 5: CIERRE DE MES */}
       {activeTab === 'cierre' && (
         <div className="space-y-6">
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-5">
+          <SolidCard radius="lg" floatingGlow className="relative overflow-hidden p-5 sm:p-6 space-y-5">
+            <CraftEthnicCornerAccent variant="ikatWeave" opacity={0.05} className="-top-2 -right-2" />
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wide text-[var(--sec-text)]">
@@ -2159,6 +2184,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           {evaluation.variableSurplusOverPlan > 0 && (
             <SolidCard
               radius="lg"
+              floatingGlow
               className="p-5 sm:p-6 !bg-[var(--pos-soft)] !border-[var(--pos-border)] space-y-3"
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -2213,7 +2239,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           )}
 
           {/* Las 3 mayores desviaciones */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
               Las 3 mayores desviaciones del mes
             </h4>
@@ -2257,7 +2283,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           </SolidCard>
 
           {/* Tabla Planificado vs Real por categoría */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h4 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
               Comparación completa por categoría
             </h4>
@@ -2311,7 +2337,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
           </SolidCard>
 
           {/* Reflexión: ¿Qué ajustarás el próximo mes? */}
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-3">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-3">
             <label
               htmlFor="personal-budget-reflection"
               className="block font-display text-lg font-extrabold text-[var(--text-primary)]"
@@ -2367,7 +2393,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
       {/* PESTAÑA 6: CONFIGURACIÓN */}
       {activeTab === 'configuracion' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2">
               <Settings2 className="w-4 h-4 text-[var(--sec-text)]" />
               <span>Asistente y datos</span>
@@ -2411,7 +2437,7 @@ export const PersonalBudgetView: React.FC<PersonalBudgetViewProps> = ({
             </div>
           </SolidCard>
 
-          <SolidCard radius="lg" className="p-5 sm:p-6 space-y-4">
+          <SolidCard radius="lg" floatingGlow className="p-5 sm:p-6 space-y-4">
             <h3 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
               Separación de cuentas y exportación
             </h3>
