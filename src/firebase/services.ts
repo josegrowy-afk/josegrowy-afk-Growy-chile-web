@@ -30,6 +30,7 @@ import {
   computeInitialNextDueDate,
   computeNextCycleDueDate,
   computePersonalBudgetNextDueDate,
+  diffCalendarDays,
   isAllowedCouponDiscount,
   isComplimentaryClientEmail,
   MAX_BUSINESSES_PER_ACCOUNT,
@@ -2048,6 +2049,10 @@ export async function adminRegisterMonthlyPayment(params: {
     clampStr(params.transactionId, 160) ||
     `MP-MES-${Date.now().toString(36).toUpperCase()}`;
 
+  const existingPbDue = targetUser.personalBudgetNextPaymentDueAt;
+  const pbNextDue =
+    existingPbDue && diffCalendarDays(nextDue, existingPbDue) > 0 ? existingPbDue : nextDue;
+
   try {
     await updateDoc(doc(db, 'users', targetUser.uid), {
       accessStatus: 'active',
@@ -2057,6 +2062,9 @@ export async function adminRegisterMonthlyPayment(params: {
       nextPaymentDueAt: nextDue,
       lastPaymentAt: paidAtISO,
       paymentReference: clampStr(paymentReference || `Mercado Pago $5.990 (${txId})`, 120),
+      personalBudgetAccessStatus: 'active',
+      personalBudgetNextPaymentDueAt: pbNextDue,
+      personalBudgetLastPaymentAt: paidAtISO,
       updatedAt: serverTimestamp(),
     });
 
@@ -2070,7 +2078,7 @@ export async function adminRegisterMonthlyPayment(params: {
       paymentMethod: params.transactionId ? 'mercadopago' : 'registro_admin',
       paidAt: paidAtISO,
       periodCoveredEnd: nextDue,
-      notes: `Suscripción mensual (día ${billingDay}) · Tarifa por lanzamiento`,
+      notes: `Suscripción mensual (día ${billingDay}) + Presupuesto Personal gratis · Tarifa por lanzamiento`,
     });
 
     await logAdminAction({
@@ -2078,7 +2086,7 @@ export async function adminRegisterMonthlyPayment(params: {
       adminEmail: admin.email,
       action: 'Registrar pago mensual ($5.990)',
       target: targetUser.email,
-      details: `Día: ${billingDay} · Tx: ${txId} · Vence: ${nextDue}`,
+      details: `Día: ${billingDay} · Tx: ${txId} · Vence: ${nextDue} · Incluye Presupuesto Personal gratis`,
     });
     return { nextDue, emailed: historyEntry.receiptStatus === 'enviado_correo' };
   } catch (error) {
@@ -2099,6 +2107,9 @@ export async function adminRegisterAnnualPayment(params: {
   const txId =
     clampStr(params.transactionId, 160) ||
     `MP-ANUAL-${Date.now().toString(36).toUpperCase()}`;
+  const existingPbDue = targetUser.personalBudgetNextPaymentDueAt;
+  const pbNextDue =
+    existingPbDue && diffCalendarDays(nextDue, existingPbDue) > 0 ? existingPbDue : nextDue;
 
   try {
     await updateDoc(doc(db, 'users', targetUser.uid), {
@@ -2111,6 +2122,9 @@ export async function adminRegisterAnnualPayment(params: {
         paymentReference || `Mercado Pago ${ANNUAL_PRICE_LABEL} (${txId})`,
         120
       ),
+      personalBudgetAccessStatus: 'active',
+      personalBudgetNextPaymentDueAt: pbNextDue,
+      personalBudgetLastPaymentAt: paidAtISO,
       updatedAt: serverTimestamp(),
     });
 
@@ -2124,7 +2138,7 @@ export async function adminRegisterAnnualPayment(params: {
       paymentMethod: params.transactionId ? 'mercadopago' : 'registro_admin',
       paidAt: paidAtISO,
       periodCoveredEnd: nextDue,
-      notes: 'Plan Anual 12 meses (sin cobro mensual) · Tarifa por lanzamiento',
+      notes: 'Plan Anual 12 meses (sin cobro mensual) + Presupuesto Personal gratis · Tarifa por lanzamiento',
     });
 
     await logAdminAction({
@@ -2132,7 +2146,7 @@ export async function adminRegisterAnnualPayment(params: {
       adminEmail: admin.email,
       action: 'Registrar pago anual ($49.990 · 12 meses)',
       target: targetUser.email,
-      details: `Tx: ${txId} · Vigencia 12 meses · Vence: ${nextDue}`,
+      details: `Tx: ${txId} · Vigencia 12 meses · Vence: ${nextDue} · Incluye Presupuesto Personal gratis`,
     });
     return { nextDue, emailed: historyEntry.receiptStatus === 'enviado_correo' };
   } catch (error) {

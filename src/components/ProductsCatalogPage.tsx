@@ -588,6 +588,10 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             </span>
           </div>
 
+          <p className="text-[11px] font-bold text-[var(--pos-text)] bg-[var(--pos-soft)] border border-[var(--pos-border)] rounded-xl px-3 py-2 leading-snug">
+            Incluye GRATIS Presupuesto Personal para Creadores de Grandes Ideas (valor normal $990/mes) en plan mensual y anual.
+          </p>
+
           {equilibrioAnnualNotice && isAnnual && !annualDefined && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -636,7 +640,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
     return (
       <div className="p-4 rounded-2xl bg-[var(--bg-soft-alt)] border border-[var(--ink-border)]/45 space-y-2.5 flex flex-col justify-between min-h-[106px]">
         <p className="text-[11px] font-bold text-[var(--sec-text)]">
-          Suscripción mensual · Finanzas del dueño
+          Suscripción mensual · Gratis si adquieres Equilibrio
         </p>
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
           <div className="flex items-baseline gap-1.5">
@@ -648,7 +652,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             </span>
           </div>
           <span className="text-[11px] font-semibold text-[var(--sec-text)]">
-            Suscripción mensual
+            Gratis con Equilibrio
           </span>
         </div>
       </div>
@@ -745,6 +749,27 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                 </div>
               </div>
             </GlassCard>
+
+            <div className="p-4 sm:px-6 rounded-[22px] bg-[var(--pos-soft)] border border-[var(--pos-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <span className="w-7 h-7 rounded-full bg-[var(--bg-surface)] border border-[var(--pos-border)] flex items-center justify-center shrink-0">
+                  <Check className="w-4 h-4 text-[var(--pos-text)]" strokeWidth={2.7} />
+                </span>
+                <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-snug">
+                  <strong className="text-[var(--pos-text)]">2 herramientas por 1:</strong> Al suscribirte a{' '}
+                  <strong>Equilibrio</strong> (plan mensual o anual), te llevas{' '}
+                  <strong className="text-[var(--pos-text)]">GRATIS</strong> el producto{' '}
+                  <strong>Presupuesto Personal para Creadores de Grandes Ideas</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailProductId('equilibrio')}
+                className="min-h-[36px] px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--pos-border)] text-xs font-extrabold text-[var(--pos-text)] hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+              >
+                Ver Equilibrio
+              </button>
+            </div>
           </header>
 
           {/* LAS 3 TARJETAS UNIFORMES EN EL ORDEN EXACTO */}

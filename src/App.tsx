@@ -1048,6 +1048,16 @@ function AppContent() {
 
           <CraftPatternDivider variant="kambiru" />
 
+          <div className="p-3.5 rounded-[20px] bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs text-[var(--text-primary)] flex items-center gap-2.5">
+            <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0" strokeWidth={2.7} />
+            <span>
+              <strong className="text-[var(--pos-text)]">¿Vas a contratar Equilibrio?</strong> Si adquieres{' '}
+              <strong>Equilibrio mensual o anual</strong>, obtienes{' '}
+              <strong>Presupuesto Personal para Creadores de Grandes Ideas</strong> completamente{' '}
+              <strong className="text-[var(--pos-text)]">GRATIS</strong>.
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
               'Asistente inicial paso a paso que arma tu presupuesto CLP automáticamente.',
@@ -2071,7 +2081,7 @@ function AppContent() {
                     >
                       <Wallet className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {profile.role === 'admin'
+                        {profile.role === 'admin' || pbStatus.includedWithEquilibrio
                           ? 'Presupuesto Personal · Gratis'
                           : pbStatus.hasAccess
                             ? 'Presupuesto Personal'

@@ -43,12 +43,12 @@ export const GROWY_PRODUCTS: readonly GrowyProductCatalogItem[] = [
     annualPriceClp: PRECIO_ANUAL_EQUILIBRIO,
     priceSuffix: '/ mes',
     oneLineDescription:
-      'Control financiero completo en línea para calcular tu punto de equilibrio, proyectar ventas y seguir tu caja real.',
+      'Control financiero completo en línea para calcular tu punto de equilibrio, proyectar ventas y seguir tu caja real. Incluye gratis Presupuesto Personal para Creadores de Grandes Ideas.',
     idealFor:
       'Ideal para pymes y emprendimientos que quieren orden continuo, proyecciones automáticas y acceso desde computador o celular.',
     benefits: [
-      'Calcula tu punto de equilibrio y meta de ganancia automáticamente',
-      'Compara lo proyectado vs tus ingresos y gastos reales mes a mes',
+      'Incluye GRATIS Presupuesto Personal para Creadores de Grandes Ideas (mensual o anual)',
+      'Calcula tu punto de equilibrio, meta de ganancia y compara real vs proyectado',
       'Incluye inventario, cuentas por cobrar/pagar y Analista PYME en simple',
       'Respaldo seguro en la nube para administrar hasta 2 empresas',
     ],
@@ -56,11 +56,11 @@ export const GROWY_PRODUCTS: readonly GrowyProductCatalogItem[] = [
     hasAnnualToggle: true,
     cartItemMonthlyId: 'equilibrio_monthly',
     cartItemAnnualId: 'equilibrio_annual',
-    previewTagline: 'Tu panel financiero pyme siempre al día en web y celular.',
+    previewTagline: 'Tu panel financiero pyme siempre al día + Presupuesto Personal gratis.',
     previewHighlights: [
+      'Al suscribirte mensual o anual obtienes gratis Presupuesto Personal para Creadores de Grandes Ideas',
       'Tablero en vivo con punto de equilibrio, margen de seguridad y caja real',
-      'Simulador "¿Y si...?" para probar precios y costos antes de decidir',
-      'Asistente "Explícame con peras y manzanas" sin tecnicismos contables',
+      'Simulador "¿Y si...?" y asistente "Explícame con peras y manzanas" sin tecnicismos',
     ],
   },
   {
@@ -199,8 +199,14 @@ export function buildComparisonRows(): ComparisonMatrixRow[] {
       personalBudget: false,
     },
     {
+      label: 'Presupuesto Personal para Creadores de Grandes Ideas',
+      equilibrio: 'Incluido GRATIS (mensual y anual)',
+      excelLite: false,
+      personalBudget: true,
+    },
+    {
       label: 'Alertas de retiros desde la pyme y deudas personales',
-      equilibrio: false,
+      equilibrio: 'Incluido GRATIS (mensual y anual)',
       excelLite: false,
       personalBudget: true,
     },

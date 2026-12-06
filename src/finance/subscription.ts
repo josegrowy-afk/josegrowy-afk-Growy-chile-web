@@ -294,10 +294,18 @@ export function computePersonalBudgetNextDueDate(
 export interface PersonalBudgetStatusInfo {
   isExemptAdmin: boolean;
   isComplimentary: boolean;
+  includedWithEquilibrio: boolean;
   hasAccess: boolean;
   isExpired: boolean;
   nextDueISO: string | null;
   daysUntilDue: number | null;
+}
+
+function pickLaterISODate(a?: string | null, b?: string | null): string | null {
+  if (a && b) {
+    return diffCalendarDays(a, b) > 0 ? b : a;
+  }
+  return a || b || null;
 }
 
 export function getPersonalBudgetAccessStatus(
@@ -308,6 +316,7 @@ export function getPersonalBudgetAccessStatus(
     return {
       isExemptAdmin: false,
       isComplimentary: false,
+      includedWithEquilibrio: false,
       hasAccess: false,
       isExpired: false,
       nextDueISO: null,
@@ -322,31 +331,65 @@ export function getPersonalBudgetAccessStatus(
     return {
       isExemptAdmin,
       isComplimentary,
+      includedWithEquilibrio: true,
       hasAccess: true,
       isExpired: false,
-      nextDueISO: profile.personalBudgetNextPaymentDueAt ?? null,
+      nextDueISO: profile.personalBudgetNextPaymentDueAt ?? profile.nextPaymentDueAt ?? null,
       daysUntilDue: null,
     };
   }
 
-  const nextDueISO = profile.personalBudgetNextPaymentDueAt ?? null;
-  const isMarkedActive = profile.personalBudgetAccessStatus === 'active';
+  const todayISO = toISODateLocal(now);
+  const eqStatus = getSubscriptionStatus(profile, now);
+  const hasActiveEquilibrio =
+    profile.accessStatus === 'active' &&
+    profile.paymentStatus !== 'unpaid' &&
+    !eqStatus.isExpired;
 
-  if (!isMarkedActive) {
+  const pbDueISO = profile.personalBudgetNextPaymentDueAt ?? null;
+  const isStandaloneMarkedActive = profile.personalBudgetAccessStatus === 'active';
+  const standaloneDaysUntilDue = pbDueISO ? diffCalendarDays(todayISO, pbDueISO) : null;
+  const isStandaloneExpired =
+    isStandaloneMarkedActive && standaloneDaysUntilDue !== null && standaloneDaysUntilDue <= 0;
+  const hasValidStandalone = isStandaloneMarkedActive && !isStandaloneExpired;
+
+  if (hasActiveEquilibrio) {
+    const effectiveDueISO = pickLaterISODate(
+      eqStatus.nextDueISO,
+      hasValidStandalone ? pbDueISO : null
+    );
+    const effectiveDaysUntilDue = effectiveDueISO
+      ? diffCalendarDays(todayISO, effectiveDueISO)
+      : null;
+
     return {
       isExemptAdmin: false,
       isComplimentary: false,
+      includedWithEquilibrio: true,
+      hasAccess: true,
+      isExpired: false,
+      nextDueISO: effectiveDueISO,
+      daysUntilDue: effectiveDaysUntilDue,
+    };
+  }
+
+  if (!isStandaloneMarkedActive) {
+    return {
+      isExemptAdmin: false,
+      isComplimentary: false,
+      includedWithEquilibrio: false,
       hasAccess: false,
       isExpired: false,
-      nextDueISO,
+      nextDueISO: pbDueISO,
       daysUntilDue: null,
     };
   }
 
-  if (!nextDueISO) {
+  if (!pbDueISO) {
     return {
       isExemptAdmin: false,
       isComplimentary: false,
+      includedWithEquilibrio: false,
       hasAccess: true,
       isExpired: false,
       nextDueISO: null,
@@ -354,17 +397,14 @@ export function getPersonalBudgetAccessStatus(
     };
   }
 
-  const todayISO = toISODateLocal(now);
-  const daysUntilDue = diffCalendarDays(todayISO, nextDueISO);
-  const isExpired = daysUntilDue <= 0;
-
   return {
     isExemptAdmin: false,
     isComplimentary: false,
-    hasAccess: !isExpired,
-    isExpired,
-    nextDueISO,
-    daysUntilDue,
+    includedWithEquilibrio: false,
+    hasAccess: !isStandaloneExpired,
+    isExpired: isStandaloneExpired,
+    nextDueISO: pbDueISO,
+    daysUntilDue: standaloneDaysUntilDue,
   };
 }
 

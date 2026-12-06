@@ -362,7 +362,8 @@ export async function createCartCheckoutSession(params: {
   const hasAnnual = deduped.includes('equilibrio_annual');
   const hasEquilibrio = hasMonthly || hasAnnual;
   const hasExcel = deduped.includes('excel_lite');
-  const hasPersonalBudget = deduped.includes('personal_budget');
+  // Si el carrito incluye Equilibrio (mensual o anual), Presupuesto Personal viene gratis ($0)
+  const hasPersonalBudget = !hasEquilibrio && deduped.includes('personal_budget');
   const equilibrioPlanType: PlanType | undefined = hasAnnual
     ? 'annual'
     : hasMonthly
@@ -458,12 +459,12 @@ export async function createCartCheckoutSession(params: {
       id: equilibrioPlanType === 'annual' ? 'equilibrio_annual' : 'equilibrio_monthly',
       title:
         equilibrioPlanType === 'annual'
-          ? 'GROWy Equilibrio · Plan Anual (12 meses)'
-          : 'GROWy Equilibrio · Plan Mensual',
+          ? 'GROWy Equilibrio · Plan Anual (12 meses) + Presupuesto Personal gratis'
+          : 'GROWy Equilibrio · Plan Mensual + Presupuesto Personal gratis',
       description:
         equilibrioPlanType === 'annual'
-          ? 'Acceso completo por 12 meses a Equilibrio de GROWy'
-          : `Suscripción mensual Equilibrio (día ${safeBillingDay ?? 5})`,
+          ? 'Acceso completo por 12 meses a Equilibrio + Presupuesto Personal para Creadores gratis'
+          : `Suscripción mensual Equilibrio (día ${safeBillingDay ?? 5}) + Presupuesto Personal gratis`,
       basePriceClp: eqCalc.subtotalClp,
       finalPriceClp: eqCalc.finalClp,
     });
@@ -830,10 +831,10 @@ export async function fulfillCartOrderIdempotent(params: {
       status: 'pagada',
       hasEquilibrio: cartOrder.hasEquilibrio,
       hasExcel: cartOrder.hasExcel,
-      hasPersonalBudget: Boolean(cartOrder.hasPersonalBudget),
+      hasPersonalBudget: Boolean(cartOrder.hasPersonalBudget || cartOrder.hasEquilibrio),
       equilibrioActivated: cartOrder.hasEquilibrio,
       excelDelivered: cartOrder.hasExcel,
-      personalBudgetActivated: Boolean(cartOrder.hasPersonalBudget),
+      personalBudgetActivated: Boolean(cartOrder.hasPersonalBudget || cartOrder.hasEquilibrio),
       licenseId: cartOrder.licenseId,
       message: 'Tu compra del carrito ya fue confirmada y procesada correctamente.',
     };
@@ -877,10 +878,10 @@ export async function fulfillCartOrderIdempotent(params: {
     nextPaymentDueAt = eqResult.nextPaymentDueAt;
   }
 
-  let pbActivated = !cartOrder.hasPersonalBudget;
-  let pbNextDueAt: string | undefined;
+  let pbActivated = cartOrder.hasEquilibrio ? eqActivated : !cartOrder.hasPersonalBudget;
+  let pbNextDueAt: string | undefined = cartOrder.hasEquilibrio ? nextPaymentDueAt : undefined;
 
-  if (cartOrder.hasPersonalBudget && cartOrder.uid) {
+  if (!cartOrder.hasEquilibrio && cartOrder.hasPersonalBudget && cartOrder.uid) {
     const pbPricing = await readPersonalBudgetPricingFromFirestore(db);
     const pbCalc = calculateDiscountedClp(pbPricing.priceClp, cartOrder.discountPercent);
     const pbResult = await activatePersonalBudgetPaymentIdempotent({
@@ -945,10 +946,10 @@ export async function fulfillCartOrderIdempotent(params: {
   const parts: string[] = [];
   if (cartOrder.hasEquilibrio && eqActivated) {
     parts.push(
-      `tu acceso a Equilibrio quedó activo${nextPaymentDueAt ? ` hasta el ${nextPaymentDueAt}` : ''}`
+      `tu acceso a Equilibrio + Presupuesto Personal gratis quedó activo${nextPaymentDueAt ? ` hasta el ${nextPaymentDueAt}` : ''}`
     );
   }
-  if (cartOrder.hasPersonalBudget && pbActivated) {
+  if (!cartOrder.hasEquilibrio && cartOrder.hasPersonalBudget && pbActivated) {
     parts.push(
       `tu suscripción a Presupuesto Personal quedó activa${pbNextDueAt ? ` hasta el ${pbNextDueAt}` : ''}`
     );
@@ -965,7 +966,7 @@ export async function fulfillCartOrderIdempotent(params: {
     status: nextStatus,
     hasEquilibrio: cartOrder.hasEquilibrio,
     hasExcel: cartOrder.hasExcel,
-    hasPersonalBudget: Boolean(cartOrder.hasPersonalBudget),
+    hasPersonalBudget: Boolean(cartOrder.hasPersonalBudget || cartOrder.hasEquilibrio),
     equilibrioActivated: eqActivated,
     excelDelivered: exDelivered,
     personalBudgetActivated: pbActivated,

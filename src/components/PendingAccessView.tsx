@@ -328,10 +328,10 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                     <Wallet className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {pbStatus.hasAccess
-                        ? pbStatus.isExemptAdmin || pbStatus.isComplimentary
-                          ? 'Producto 02 · Acceso incluido'
-                          : `Producto 02 · Suscripción activa`
-                        : `Producto 02 · ${pbPricing.priceLabel}`}
+                        ? pbStatus.isExemptAdmin || pbStatus.isComplimentary || pbStatus.includedWithEquilibrio
+                          ? 'Incluido gratis · Acceso activo'
+                          : `Suscripción activa`
+                        : `Gratis con Equilibrio · o ${pbPricing.priceLabel}`}
                     </span>
                   </p>
                   <p className="text-xs text-[var(--text-primary)] font-semibold">
@@ -356,6 +356,14 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
           <>
             {/* SELECTOR DE MODALIDAD: MENSUAL VS ANUAL DESDE APPCONFIG */}
             <div className="space-y-2.5">
+              <div className="p-3.5 rounded-[18px] bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs text-[var(--text-primary)] flex items-center gap-2">
+                <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0" strokeWidth={2.7} />
+                <span>
+                  <strong className="text-[var(--pos-text)]">Incluido gratis:</strong> Al adquirir{' '}
+                  <strong>Equilibrio (mensual o anual)</strong>, activamos sin costo adicional{' '}
+                  <strong>Presupuesto Personal para Creadores de Grandes Ideas</strong>.
+                </span>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold text-[var(--text-primary)]">
                   {isExpired ? 'Elige cómo deseas renovar tu acceso:' : 'Elige tu modalidad de pago:'}

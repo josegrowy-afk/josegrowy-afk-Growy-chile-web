@@ -762,6 +762,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </div>
 
+          {/* Banner promocional: Equilibrio incluye gratis Presupuesto Personal */}
+          <div className="p-4 sm:px-6 sm:py-4 rounded-[22px] bg-[var(--pos-soft)] border border-[var(--pos-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <span className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--pos-border)] flex items-center justify-center shrink-0">
+                <Check className="w-4 h-4 text-[var(--pos-text)]" strokeWidth={2.7} />
+              </span>
+              <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-snug">
+                <strong className="text-[var(--pos-text)]">Beneficio incluido:</strong> Al adquirir{' '}
+                <strong>Equilibrio</strong> (plan mensual o anual), obtienes{' '}
+                <strong className="text-[var(--pos-text)]">GRATIS</strong> el producto{' '}
+                <strong>Presupuesto Personal para Creadores de Grandes Ideas</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenProductsPage('equilibrio')}
+              className="min-h-[36px] px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--pos-border)] text-xs font-extrabold text-[var(--pos-text)] hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              Ver Equilibrio
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch pt-2">
             {GROWY_PRODUCTS.map((product, idx) => {
               const isCenterFeatured = idx === 1;
@@ -838,6 +860,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <p className="text-xs sm:text-[13px] text-[var(--text-primary)] font-medium leading-relaxed">
                         {product.oneLineDescription}
                       </p>
+
+                      {product.id === 'equilibrio' ? (
+                        <div className="p-2.5 rounded-xl bg-[var(--pos-soft)] border border-[var(--pos-border)] text-[11px] font-bold text-[var(--pos-text)] leading-snug">
+                          Incluye GRATIS Presupuesto Personal para Creadores de Grandes Ideas (mensual o anual).
+                        </div>
+                      ) : product.id === 'presupuesto-personal' ? (
+                        <div className="p-2.5 rounded-xl bg-[var(--sec-soft)] border border-[var(--sec-border)] text-[11px] font-semibold text-[var(--sec-text)] leading-snug">
+                          También incluido GRATIS si adquieres Equilibrio (mensual o anual).
+                        </div>
+                      ) : null}
 
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
                         <strong className="text-[var(--text-primary)]">Ideal para:</strong>{' '}

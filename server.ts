@@ -1256,7 +1256,7 @@ async function startServer() {
           planType: activation.planType,
           nextPaymentDueAt: activation.nextPaymentDueAt,
           message: activation.ok
-            ? `¡Pago ${activation.planType === 'annual' ? 'anual ($49.990 · 12 meses)' : 'mensual ($5.990)'} confirmado! Tu acceso quedó activo automáticamente hasta el ${activation.nextPaymentDueAt}.`
+            ? `¡Pago ${activation.planType === 'annual' ? 'anual ($49.990 · 12 meses)' : 'mensual ($5.990)'} confirmado! Tu acceso a Equilibrio + Presupuesto Personal para Creadores de Grandes Ideas gratis quedó activo automáticamente hasta el ${activation.nextPaymentDueAt}.`
             : 'Pago aprobado en Mercado Pago. Adjunta tu comprobante abajo si el acceso tarda en reflejarse.',
         });
       } catch (adminErr) {

@@ -36,7 +36,9 @@ function readInitialCartItems(): CartItemId[] {
         if (!result.includes(id)) result.push(id);
       }
     }
-    return result;
+    const hasEq =
+      result.includes('equilibrio_monthly') || result.includes('equilibrio_annual');
+    return hasEq ? result.filter((i) => i !== 'personal_budget') : result;
   } catch {
     return [];
   }
@@ -60,15 +62,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setItems((prev) => {
       if (itemId === 'equilibrio_monthly') {
         const filtered = prev.filter(
-          (i) => i !== 'equilibrio_annual' && i !== 'equilibrio_monthly'
+          (i) =>
+            i !== 'equilibrio_annual' &&
+            i !== 'equilibrio_monthly' &&
+            i !== 'personal_budget'
         );
         return ['equilibrio_monthly', ...filtered];
       }
       if (itemId === 'equilibrio_annual') {
         const filtered = prev.filter(
-          (i) => i !== 'equilibrio_monthly' && i !== 'equilibrio_annual'
+          (i) =>
+            i !== 'equilibrio_monthly' &&
+            i !== 'equilibrio_annual' &&
+            i !== 'personal_budget'
         );
         return ['equilibrio_annual', ...filtered];
+      }
+      if (
+        itemId === 'personal_budget' &&
+        (prev.includes('equilibrio_monthly') || prev.includes('equilibrio_annual'))
+      ) {
+        return prev;
       }
       if (prev.includes(itemId)) return prev;
       return [...prev, itemId];

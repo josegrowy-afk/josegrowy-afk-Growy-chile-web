@@ -843,10 +843,52 @@ test('Presupuesto Personal ($990 CLP / mes): acceso gratuito para admin, pago pa
     email: 'creador@pyme.cl',
     displayName: 'Creador',
     role: 'user' as const,
-    accessStatus: 'active' as const,
-    paymentStatus: 'paid' as const,
+    accessStatus: 'pending' as const,
+    paymentStatus: 'unpaid' as const,
   };
   assert.equal(getPersonalBudgetAccessStatus(regularPending).hasAccess, false);
+  assert.equal(getPersonalBudgetAccessStatus(regularPending).includedWithEquilibrio, false);
+
+  const equilibrioMonthlyActive = {
+    ...regularPending,
+    accessStatus: 'active' as const,
+    paymentStatus: 'paid' as const,
+    planType: 'monthly' as const,
+    nextPaymentDueAt: '2099-12-31',
+  };
+  const monthlyPbStatus = getPersonalBudgetAccessStatus(equilibrioMonthlyActive);
+  assert.equal(monthlyPbStatus.hasAccess, true);
+  assert.equal(monthlyPbStatus.includedWithEquilibrio, true);
+  assert.equal(monthlyPbStatus.isExpired, false);
+
+  const equilibrioAnnualActive = {
+    ...regularPending,
+    accessStatus: 'active' as const,
+    paymentStatus: 'paid' as const,
+    planType: 'annual' as const,
+    nextPaymentDueAt: '2099-12-31',
+  };
+  const annualPbStatus = getPersonalBudgetAccessStatus(equilibrioAnnualActive);
+  assert.equal(annualPbStatus.hasAccess, true);
+  assert.equal(annualPbStatus.includedWithEquilibrio, true);
+  assert.equal(annualPbStatus.isExpired, false);
+
+  const equilibrioExpiredOnly = {
+    ...regularPending,
+    accessStatus: 'active' as const,
+    paymentStatus: 'paid' as const,
+    planType: 'monthly' as const,
+    nextPaymentDueAt: '2020-01-01',
+  };
+  assert.equal(getPersonalBudgetAccessStatus(equilibrioExpiredOnly).hasAccess, false);
+
+  const equilibrioExpiredWithStandalonePb = {
+    ...equilibrioExpiredOnly,
+    personalBudgetAccessStatus: 'active' as const,
+    personalBudgetNextPaymentDueAt: '2099-12-31',
+  };
+  assert.equal(getPersonalBudgetAccessStatus(equilibrioExpiredWithStandalonePb).hasAccess, true);
+  assert.equal(getPersonalBudgetAccessStatus(equilibrioExpiredWithStandalonePb).includedWithEquilibrio, false);
 
   const futureDue = computePersonalBudgetNextDueDate(undefined, new Date(2026, 10, 10));
   assert.equal(futureDue, '2026-12-10');

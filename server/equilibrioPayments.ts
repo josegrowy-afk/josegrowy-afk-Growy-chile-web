@@ -8,6 +8,7 @@ import {
   computeAnnualDueDate,
   computeNextCycleDueDate,
   computePersonalBudgetNextDueDate,
+  diffCalendarDays,
   isComplimentaryClientEmail,
   MONTHLY_PRICE_CLP,
   PERSONAL_BUDGET_PRICE_CLP,
@@ -761,6 +762,7 @@ async function sendEquilibrioReceiptEmailServer(params: {
     `- Medio de pago: Mercado Pago`,
     `- Fecha de registro: ${paidDateDisplay}`,
     `- Vigencia cubierta hasta: ${params.periodCoveredEnd}`,
+    `- Beneficio incluido gratis: Presupuesto Personal para Creadores de Grandes Ideas (hasta el ${params.periodCoveredEnd})`,
     '',
     'Equipo GROWy',
   ].join('\n');
@@ -771,10 +773,11 @@ async function sendEquilibrioReceiptEmailServer(params: {
         <p style="margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #C9535B; text-transform: uppercase;">Activación automática · Comprobante oficial</p>
         <h1 style="margin: 0 0 12px; font-size: 20px;">GROWy · Folio ${escapeHtml(params.receiptNumber)}</h1>
         <p style="margin: 0 0 16px; font-size: 14px; color: #6E6D7A;">
-          Hola <strong>${escapeHtml(params.displayName || params.email)}</strong>, tu suscripción a Equilibrio quedó activa automáticamente.
+          Hola <strong>${escapeHtml(params.displayName || params.email)}</strong>, tu suscripción a Equilibrio quedó activa automáticamente junto con acceso gratis a <strong>Presupuesto Personal para Creadores de Grandes Ideas</strong>.
         </p>
         <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
           <tr><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; color: #6E6D7A;">Plan</td><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; font-weight: 600; text-align: right;">${escapeHtml(cleanPlanLabel)}</td></tr>
+          <tr><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; color: #6E6D7A;">Beneficio incluido</td><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; font-weight: 600; color: #205C3F; text-align: right;">Presupuesto Personal gratis</td></tr>
           <tr><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; color: #6E6D7A;">Monto pagado</td><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; font-weight: 700; text-align: right;">${escapeHtml(formattedAmount)}</td></tr>
           <tr><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; color: #6E6D7A;">ID de transacción</td><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; font-family: monospace; text-align: right;">${escapeHtml(params.transactionId)}</td></tr>
           <tr><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; color: #6E6D7A;">Fecha de pago</td><td style="padding: 8px 0; border-bottom: 1px solid #EFE2E5; text-align: right;">${escapeHtml(paidDateDisplay)}</td></tr>
@@ -874,6 +877,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       planType?: PlanType;
       billingDay?: BillingDay;
       nextPaymentDueAt?: string;
+      personalBudgetNextPaymentDueAt?: string;
     };
 
     const existingDueISO =
@@ -890,6 +894,15 @@ export async function activateEquilibrioPaymentIdempotent(params: {
         ? computeAnnualDueDate(existingDueISO)
         : computeNextCycleDueDate(effectiveBillingDay, existingDueISO);
 
+    const existingPbDueISO =
+      typeof userData.personalBudgetNextPaymentDueAt === 'string'
+        ? userData.personalBudgetNextPaymentDueAt
+        : undefined;
+    const pbNextDue =
+      existingPbDueISO && diffCalendarDays(nextDue, existingPbDueISO) > 0
+        ? existingPbDueISO
+        : nextDue;
+
     const userUpdate: Record<string, unknown> = {
       accessStatus: 'active',
       paymentStatus: 'paid',
@@ -897,6 +910,10 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       nextPaymentDueAt: nextDue,
       lastPaymentAt: nowISO,
       paymentReference: `Mercado Pago (${cleanPaymentId})`.slice(0, 120),
+      // Al adquirir Equilibrio (mensual o anual) se activa gratis Presupuesto Personal
+      personalBudgetAccessStatus: 'active',
+      personalBudgetNextPaymentDueAt: pbNextDue,
+      personalBudgetLastPaymentAt: nowISO,
       updatedAt: FieldValue.serverTimestamp(),
     };
     if (params.planType === 'monthly') {
@@ -918,8 +935,8 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       receiptNumber,
       notes:
         params.planType === 'annual'
-          ? 'Plan Anual 12 meses · Activación automática Mercado Pago'
-          : `Plan Mensual (día ${effectiveBillingDay}) · Activación automática Mercado Pago`,
+          ? 'Plan Anual 12 meses + Presupuesto Personal gratis · Activación automática Mercado Pago'
+          : `Plan Mensual (día ${effectiveBillingDay}) + Presupuesto Personal gratis · Activación automática Mercado Pago`,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1033,7 +1050,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       adminEmail: 'mercadopago@growy.app',
       action: 'Activación automática MP',
       target: (txOutcome.email || params.uid).slice(0, 160),
-      details: `Plan ${params.planType} ($${Math.round(params.amountCLP).toLocaleString('es-CL')}) · Pago MP-${cleanPaymentId} · Vence ${txOutcome.nextPaymentDueAt}`.slice(
+      details: `Plan ${params.planType} ($${Math.round(params.amountCLP).toLocaleString('es-CL')}) + Presupuesto Personal gratis · Pago MP-${cleanPaymentId} · Vence ${txOutcome.nextPaymentDueAt}`.slice(
         0,
         400
       ),
@@ -1464,13 +1481,21 @@ export async function handleEquilibrioNonApprovedStatus(params: {
       const userRef = db.collection('users').doc(targetUid);
       const userSnap = await userRef.get();
       if (userSnap.exists) {
-        const u = userSnap.data() as { role?: string; email?: string };
+        const u = userSnap.data() as {
+          role?: string;
+          email?: string;
+          personalBudgetSubscriptionStatus?: string;
+        };
         if (u.role !== 'admin' && !isComplimentaryClientEmail(u.email)) {
-          await userRef.update({
+          const revokeUpdate: Record<string, unknown> = {
             accessStatus: 'revoked',
             paymentReference: `Reembolso/Contracargo MP-${cleanPaymentId}`.slice(0, 120),
             updatedAt: FieldValue.serverTimestamp(),
-          });
+          };
+          if (u.personalBudgetSubscriptionStatus !== 'authorized') {
+            revokeUpdate.personalBudgetAccessStatus = 'revoked';
+          }
+          await userRef.update(revokeUpdate);
           try {
             await db.collection('adminLogs').add({
               adminUid: 'system-webhook',

@@ -148,9 +148,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 : excelProductName,
         subtitle:
           id === 'equilibrio_annual'
-            ? '12 meses completos · máx. 2 empresas'
+            ? '12 meses completos · máx. 2 empresas · incluye Presupuesto Personal gratis'
             : id === 'equilibrio_monthly'
-              ? 'Acceso mensual · máx. 2 empresas'
+              ? 'Acceso mensual · máx. 2 empresas · incluye Presupuesto Personal gratis'
               : id === 'personal_budget'
                 ? 'Suscripción mensual · finanzas del dueño pyme'
                 : 'Pago único · entrega por correo',
@@ -333,7 +333,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             Equilibrio · Plan Anual
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
-                            12 meses · hasta 2 empresas
+                            12 meses · incluye Presupuesto Personal gratis
                           </p>
                         </div>
                       </div>
@@ -354,7 +354,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             Equilibrio · Plan Mensual
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
-                            Suscripción mes a mes · hasta 2 empresas
+                            Mes a mes · incluye Presupuesto Personal gratis
                           </p>
                         </div>
                       </div>
@@ -485,6 +485,33 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       </div>
                     ))}
 
+                    {/* Beneficio incluido gratis al adquirir Equilibrio */}
+                    {hasEquilibrio && (
+                      <div className="p-3.5 rounded-[20px] bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-7 h-7 rounded-full bg-[var(--bg-surface)] border border-[var(--pos-border)] flex items-center justify-center shrink-0">
+                            <Check className="w-3.5 h-3.5 text-[var(--pos-text)]" strokeWidth={2.7} />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-[var(--pos-text)]">
+                              Regalo incluido con tu Equilibrio
+                            </p>
+                            <p className="text-xs text-[var(--text-primary)] font-semibold leading-snug">
+                              Presupuesto Personal para Creadores de Grandes Ideas
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="block text-[10px] font-mono line-through text-[var(--text-secondary)]">
+                            {formatClp(pbPricing.priceClp)}/mes
+                          </span>
+                          <span className="font-mono text-xs font-extrabold uppercase text-[var(--pos-text)]">
+                            Gratis
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Sugerencia rápida para agregar producto complementario */}
                     <div className="flex flex-wrap gap-2">
                       {!hasEquilibrio && (
@@ -494,7 +521,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           className="min-h-[36px] px-3.5 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)]/50 text-xs font-bold text-[var(--sec-text)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--sec-soft)] transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>Sumar Equilibrio</span>
+                          <span>Sumar Equilibrio (+ Presupuesto Personal gratis)</span>
                         </button>
                       )}
                       {!hasExcel && excelEnabled && (
@@ -507,7 +534,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <span>Sumar {excelProductName}</span>
                         </button>
                       )}
-                      {!hasPersonalBudget && (
+                      {!hasPersonalBudget && !hasEquilibrio && (
                         <button
                           type="button"
                           onClick={() => addItem('personal_budget')}
