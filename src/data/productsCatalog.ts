@@ -1,4 +1,4 @@
-export const PRECIO_ANUAL_EQUILIBRIO = 0; // Editable: deja 0 para mostrar "definir precio", o ingresa el monto CLP anual
+export const PRECIO_ANUAL_EQUILIBRIO = 49990; // Valor plan anual de Equilibrio en CLP (12 meses)
 export const PRECIO_LITE_EXCEL = 4990; // Editable: valor pago único de Equilibrio Lite Excel en CLP
 
 export type GrowyProductId = 'equilibrio' | 'equilibrio-lite-excel' | 'presupuesto-personal';
@@ -37,7 +37,7 @@ export const GROWY_PRODUCTS: readonly GrowyProductCatalogItem[] = [
     formatLabel: 'Aplicación web',
     paymentTypeLabel: 'Suscripción mensual',
     paymentBadgeNote: 'Suscripción mensual · Cancela cuando quieras',
-    annualBadgeLabel: 'Ahorra con el plan anual',
+    annualBadgeLabel: 'Plan anual · $49.990 / año',
     annualNoteWhenZero: 'definir precio',
     monthlyPriceClp: 5990,
     annualPriceClp: PRECIO_ANUAL_EQUILIBRIO,

@@ -68,7 +68,7 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
     >
       <div className={`space-y-1.5 max-w-2xl ${alignClass}`}>
         {eyebrow && (
-          <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+          <p className="growy-eyebrow-serif text-[15px] sm:text-[17px] uppercase text-[var(--editorial-crimson)]">
             {eyebrow}
           </p>
         )}

@@ -19,21 +19,21 @@ export interface ChipLinkProps {
 const VARIANT_STYLE: Record<ChipLinkVariant, React.CSSProperties> = {
   cream: {
     backgroundColor: 'var(--chip-cream-bg)',
-    color: '#18131D',
+    color: '#17130F',
     borderColor: 'var(--chip-border)',
-    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.25)',
+    boxShadow: '0 6px 14px -8px rgba(23, 19, 15, 0.25)',
   },
   lilac: {
     backgroundColor: 'var(--chip-lilac-bg)',
-    color: '#18131D',
+    color: '#17130F',
     borderColor: 'var(--chip-border)',
-    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.22)',
+    boxShadow: '0 6px 14px -8px rgba(23, 19, 15, 0.22)',
   },
   sage: {
     backgroundColor: 'var(--chip-sage-bg)',
-    color: '#18131D',
+    color: '#17130F',
     borderColor: 'var(--chip-border)',
-    boxShadow: '0 6px 14px -8px rgba(24, 19, 29, 0.2)',
+    boxShadow: '0 6px 14px -8px rgba(23, 19, 15, 0.2)',
   },
   white: {
     backgroundColor: 'var(--chip-white-bg)',

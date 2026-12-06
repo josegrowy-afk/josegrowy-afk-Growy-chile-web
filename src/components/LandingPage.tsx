@@ -158,6 +158,23 @@ function formatHeroHeadlineForEditorial(title: string): string {
   return title;
 }
 
+/**
+ * Destaca "bases firmes" en Fraunces cursiva dentro del titular de cierre sin alterar el texto.
+ */
+function formatClosingHeadlineForEditorial(title: string): string {
+  if (/\*[^*]+\*/.test(title)) {
+    return title;
+  }
+  const idx = title.toLowerCase().indexOf('bases firmes');
+  if (idx !== -1) {
+    const before = title.slice(0, idx);
+    const phrase = title.slice(idx, idx + 12);
+    const after = title.slice(idx + 12);
+    return `${before}*${phrase}*${after}`;
+  }
+  return title;
+}
+
 export const LandingPage: React.FC<LandingPageProps> = ({
   config,
   faqs,
@@ -563,56 +580,63 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         }}
         onCenterMobileClick={() => onOpenProductsPage()}
         centerMobileLabel="Ver Productos"
-        className="pt-3 relative z-40"
+        className="relative z-40"
       />
 
       <main className="relative z-10 flex-1">
-        {/* 1. HERO ABIERTO SOBRE PAPEL TEXTURADO + PÓSTER INCLINADO CON SELLOS Y MÉTRICAS */}
+        {/* 1. RECUADRO DEL HERO CON RESPLANDOR LUMINOSO, SOMBRA PROFUNDA Y MASCOTA OFICIAL */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-6 space-y-6">
-          <HeroBanner
-            eyebrow={lc.heroEyebrow}
-            headline={formatHeroHeadlineForEditorial(config.heroTitle)}
-            headlineSize="landing"
-            subtitle={config.heroSubtitle}
-            chips={heroChips}
-            bottomSlot={
-              <div className="space-y-3">
-                {authError && (
-                  <p className="text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] border border-[var(--ink-border)] px-4 py-2.5 rounded-2xl max-w-lg">
-                    {authError}
-                  </p>
-                )}
+          <div className="growy-ambient-halo">
+            <div className="growy-glass growy-glass-lg relative z-10 overflow-hidden px-6 sm:px-10 py-3 sm:py-4">
+              <CraftEthnicCornerAccent variant="kambiru" opacity={0.055} />
+              <div className="relative z-10">
+                <HeroBanner
+                  eyebrow={lc.heroEyebrow}
+                  headline={formatHeroHeadlineForEditorial(config.heroTitle)}
+                  headlineSize="landing"
+                  subtitle={config.heroSubtitle}
+                  chips={heroChips}
+                  bottomSlot={
+                    <div className="space-y-3">
+                      {authError && (
+                        <p className="text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] border border-[var(--ink-border)] px-4 py-2.5 rounded-2xl max-w-lg">
+                          {authError}
+                        </p>
+                      )}
 
-                <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
-                  {heroChecks.map((checkLabel) => (
-                    <li
-                      key={checkLabel}
-                      className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-medium"
-                      style={{ color: 'var(--hero-sub-ink)' }}
+                      <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+                        {heroChecks.map((checkLabel) => (
+                          <li
+                            key={checkLabel}
+                            className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-medium"
+                            style={{ color: 'var(--hero-sub-ink)' }}
+                          >
+                            <span className="w-4 h-4 rounded-full bg-[#FAE4B0] border border-[rgba(23,19,15,0.55)] inline-flex items-center justify-center shrink-0">
+                              <Check
+                                className="w-2.5 h-2.5 text-[#17130F]"
+                                strokeWidth={2.8}
+                              />
+                            </span>
+                            <span>{checkLabel}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  }
+                  rightSlot={
+                    <motion.div
+                      initial={{ opacity: 0, y: 14, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.5, delay: 0.08, ease: GROWY_EASE }}
+                      className="w-full flex items-center justify-center"
                     >
-                      <span className="w-4 h-4 rounded-full bg-[#F9DFB0] border border-[rgba(24,19,29,0.55)] inline-flex items-center justify-center shrink-0">
-                        <Check
-                          className="w-2.5 h-2.5 text-[#18131D]"
-                          strokeWidth={2.8}
-                        />
-                      </span>
-                      <span>{checkLabel}</span>
-                    </li>
-                  ))}
-                </ul>
+                      <CraftHeroSpecimenCard />
+                    </motion.div>
+                  }
+                />
               </div>
-            }
-            rightSlot={
-              <motion.div
-                initial={{ opacity: 0, y: 14, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.5, delay: 0.08, ease: GROWY_EASE }}
-                className="w-full flex items-center justify-center"
-              >
-                <CraftHeroSpecimenCard />
-              </motion.div>
-            }
-          />
+            </div>
+          </div>
 
           {excelReturnStatus && (
             <ExcelReturnStatusBanner
@@ -635,7 +659,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <GlassCard floatingGlow className="p-4 sm:px-7 sm:py-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="shrink-0">
-                <p className="font-editorial italic text-xs text-[var(--editorial-crimson)]">
+                <p className="growy-eyebrow-serif text-sm uppercase text-[var(--editorial-crimson)]">
                   ¿Primera vez aquí?
                 </p>
                 <p className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
@@ -707,7 +731,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1 max-w-2xl">
-              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+              <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                 Herramientas Growy en CLP
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight">
@@ -717,15 +741,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={() => onOpenProductsPage()}
-              className="min-h-[40px] px-5 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[#F5BE49] text-[11px] font-extrabold tracking-[0.04em] uppercase text-[var(--text-primary)] hover:text-[#18131D] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all hover:-translate-y-0.5 shadow-xs"
+              className="min-h-[40px] px-5 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[#F2B632] text-[11px] font-extrabold tracking-[0.04em] uppercase text-[var(--text-primary)] hover:text-[#17130F] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all hover:-translate-y-0.5 shadow-xs"
             >
               <span>Comparar las 3 en Productos</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {GROWY_PRODUCTS.map((product) => {
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch pt-2">
+            {GROWY_PRODUCTS.map((product, idx) => {
+              const isCenterFeatured = idx === 1;
               const summaryPrice =
                 product.id === 'equilibrio'
                   ? formatCatalogClp(product.monthlyPriceClp ?? 5990)
@@ -733,11 +758,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     ? formatCatalogClp(PRECIO_LITE_EXCEL)
                     : formatCatalogClp(product.monthlyPriceClp ?? 990);
 
+              const effectiveAnnualPrice =
+                typeof config.annualPriceClp === 'number' && config.annualPriceClp > 0
+                  ? config.annualPriceClp
+                  : PRECIO_ANUAL_EQUILIBRIO;
               const summaryUnit =
                 product.id === 'equilibrio'
                   ? `/ mes${
-                      PRECIO_ANUAL_EQUILIBRIO > 0
-                        ? ` · ${formatCatalogClp(PRECIO_ANUAL_EQUILIBRIO)} / año`
+                      effectiveAnnualPrice > 0
+                        ? ` · ${formatCatalogClp(effectiveAnnualPrice)} / año`
                         : ''
                     }`
                   : product.id === 'equilibrio-lite-excel'
@@ -753,26 +782,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               const cornerMotif =
                 product.id === 'equilibrio'
-                  ? 'fanBrush'
+                  ? 'kambiru'
                   : product.id === 'equilibrio-lite-excel'
-                    ? 'leafDiamond'
-                    : 'ikatWeave';
+                    ? 'spiralHand'
+                    : 'fanBrush';
 
               return (
-                <div key={product.id} className="growy-ambient-halo h-full">
+                <div
+                  key={product.id}
+                  className={`${
+                    isCenterFeatured ? 'growy-burgundy-halo md:-translate-y-3' : 'growy-ambient-halo'
+                  } h-full transition-transform duration-200`}
+                >
                   <button
                     type="button"
                     onClick={() => onOpenProductsPage(product.id)}
-                    className="relative z-10 w-full growy-dashboard-float boho-card-hover overflow-hidden p-6 flex flex-col justify-between gap-5 text-left cursor-pointer group h-full"
+                    className={`relative z-10 w-full growy-dashboard-float boho-card-hover overflow-hidden !rounded-[28px] p-6 flex flex-col justify-between gap-5 text-left cursor-pointer group h-full ${
+                      isCenterFeatured
+                        ? '!border-[#7A1F2B]/40 dark:!border-[#F4B4C8]/40 !shadow-[0_28px_56px_-16px_rgba(122,31,43,0.34),0_12px_26px_-10px_rgba(23,19,15,0.2),inset_0_1px_0_rgba(255,255,255,0.96)]'
+                        : ''
+                    }`}
                   >
                     <CraftEthnicCornerAccent
                       variant={cornerMotif}
+                      opacity={0.08}
                       className="absolute top-0 right-0 w-36 h-24"
                     />
 
                     <div className="relative z-10 space-y-3">
                       <div className="flex items-start justify-between gap-3">
-                        <span className="font-editorial italic text-xs font-medium text-[var(--editorial-crimson)] pt-1">
+                        <span className="growy-eyebrow-serif text-xs sm:text-sm uppercase text-[var(--editorial-crimson)] pt-1">
                           {product.formatLabel} · {product.paymentTypeLabel}
                         </span>
                         <CraftStampBadge variant={stampVariant} />
@@ -844,7 +883,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             >
               {/* Texto introductorio */}
               <div className="lg:col-span-5 space-y-5">
-                <span className="inline-flex items-center gap-2 font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                <span className="inline-flex items-center gap-2 growy-eyebrow-serif text-[15px] uppercase text-[var(--editorial-crimson)]">
                   <PlayCircle className="w-4 h-4 shrink-0" />
                   <span>Aprende con nosotros</span>
                 </span>
@@ -955,7 +994,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
             <ScrollReveal className="lg:col-span-5 space-y-3">
-              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+              <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                 {lc.whatIsEyebrow}
               </p>
               <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
@@ -1117,7 +1156,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* De la realidad a la proyección */}
                 <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--ink-border)] shadow-xs space-y-2">
-                  <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                  <p className="growy-eyebrow-serif text-[15px] uppercase text-[var(--editorial-crimson)]">
                     De la realidad a la proyección
                   </p>
                   <p className="text-sm text-[var(--text-primary)] leading-relaxed">
@@ -1179,7 +1218,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
             >
               <div className="space-y-2 max-w-2xl">
-                <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                   Catálogo completo Growy
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
@@ -1436,7 +1475,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <ScrollReveal>
             <GlassCard id="historia-creador" radius="lg" shadowTone="lilac" radiusTone="a" className="p-7 sm:p-11 space-y-6 scroll-mt-24">
               <div className="space-y-2 max-w-3xl">
-                <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                   {lc.creatorEyebrow}
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
@@ -1481,7 +1520,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-editorial italic font-medium text-[var(--editorial-crimson)]">
+                    <span className="growy-eyebrow-serif text-sm uppercase text-[var(--editorial-crimson)]">
                       {post.category}
                     </span>
                     <span className="font-mono font-bold text-[var(--text-secondary)]">
@@ -1632,7 +1671,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <ScrollReveal className="text-center max-w-2xl mx-auto space-y-5">
               <DoodleSproutMotif className="w-10 h-10 mx-auto" />
               <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight text-balance">
-                <EditorialText text={lc.closingTitle} />
+                <EditorialText text={formatClosingHeadlineForEditorial(lc.closingTitle)} />
               </h2>
               <p className="text-base text-[var(--text-secondary)] leading-relaxed">
                 {lc.closingSubtitle}
@@ -1667,7 +1706,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <form onSubmit={handleContactSubmit} className="space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1">
-                      <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+                      <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                         Contacto directo humano
                       </p>
                       <h3 className="font-display text-2xl font-extrabold text-[var(--text-primary)]">

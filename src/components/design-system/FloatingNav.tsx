@@ -147,105 +147,125 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
 
   return (
     <div className={className}>
-      {/* Escritorio: Barra superior flotante en píldora */}
+      {/* Espaciadores equivalentes cuando la barra superior está fija en pantalla */}
+      {!inlinePreview && (
+        <>
+          <div aria-hidden="true" className="hidden md:block h-[68px]" />
+          <div aria-hidden="true" className="md:hidden h-[60px]" />
+        </>
+      )}
+
+      {/* Escritorio: Barra superior fija flotante en píldora */}
       <header
-        className={`${
-          inlinePreview ? '' : 'sticky top-3 z-40'
-        } hidden md:block ${maxWidthClass} mx-auto px-4`}
+        className={
+          inlinePreview
+            ? `hidden md:block ${maxWidthClass} mx-auto px-4`
+            : 'fixed top-3 inset-x-0 z-40 hidden md:block pointer-events-none'
+        }
       >
-        <div className="growy-nav-pill rounded-full px-4 py-2 flex items-center justify-between gap-4">
-          {/* Zona izquierda: Marca oficial + espacio preparado para futuros productos */}
-          <div className="flex items-center gap-3 shrink-0">
-            {logoHref ? (
-              <a
-                href={logoHref}
-                onClick={onLogoClick}
-                aria-label="GROWy. Inicio"
-                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
-              >
-                <GrowyLogoMark size="sm" />
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={onLogoClick}
-                aria-label="GROWy. Inicio"
-                className="inline-flex items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
-              >
-                <GrowyLogoMark size="sm" />
-              </button>
-            )}
-            {productSlot && <div className="shrink-0">{productSlot}</div>}
-          </div>
-
-          {/* Zona central: enlaces / módulos en una sola línea */}
-          <nav
-            aria-label="Navegación principal"
-            className="flex items-center gap-1 overflow-x-auto no-scrollbar"
-          >
-            {items.map(renderDesktopItem)}
-          </nav>
-
-          {/* Zona derecha: utilidad (tema) + acción principal / avatar */}
-          <div className="flex items-center gap-2 shrink-0">
-            {extraRightSlot}
-            {onToggleTheme && (
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                className="min-w-[38px] min-h-[38px] rounded-full border border-[var(--border-subtle)] bg-[#E5DCFA] dark:bg-[#2E2447] flex items-center justify-center hover:bg-[#D9CCFF] dark:hover:bg-[#3A2E58] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]"
-              >
-                {isDark ? (
-                  <Sun className="w-4 h-4 text-[#F5BE49]" />
-                ) : (
-                  <Moon className="w-4 h-4 text-[#5D3FD3]" />
-                )}
-              </button>
-            )}
-
-            {primaryAction &&
-              (primaryAction.href ? (
+        <div
+          className={
+            inlinePreview
+              ? ''
+              : `${maxWidthClass} mx-auto px-4 pointer-events-auto`
+          }
+        >
+          <div className="growy-nav-pill rounded-full px-4 py-2 flex items-center justify-between gap-4">
+            {/* Zona izquierda: Marca oficial + espacio preparado para futuros productos */}
+            <div className="flex items-center gap-3 shrink-0">
+              {logoHref ? (
                 <a
-                  href={primaryAction.href}
-                  onClick={primaryAction.onClick}
-                  style={primaryButtonStyle}
-                  className={primaryButtonClass}
+                  href={logoHref}
+                  onClick={onLogoClick}
+                  aria-label="GROWy. Inicio"
+                  className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
                 >
-                  {primaryAction.avatarInitials && (
-                    <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
-                      {primaryAction.avatarInitials}
-                    </span>
-                  )}
-                  <span>{primaryAction.label}</span>
+                  <GrowyLogoMark size="sm" />
                 </a>
               ) : (
                 <button
                   type="button"
-                  onClick={primaryAction.onClick}
-                  style={primaryButtonStyle}
-                  className={primaryButtonClass}
+                  onClick={onLogoClick}
+                  aria-label="GROWy. Inicio"
+                  className="inline-flex items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)] rounded-full px-1"
                 >
-                  {primaryAction.avatarInitials && (
-                    <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
-                      {primaryAction.avatarInitials}
-                    </span>
-                  )}
-                  <span>{primaryAction.label}</span>
+                  <GrowyLogoMark size="sm" />
                 </button>
-              ))}
+              )}
+              {productSlot && <div className="shrink-0">{productSlot}</div>}
+            </div>
+
+            {/* Zona central: enlaces / módulos en una sola línea */}
+            <nav
+              aria-label="Navegación principal"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+            >
+              {items.map(renderDesktopItem)}
+            </nav>
+
+            {/* Zona derecha: utilidad (tema) + acción principal / avatar */}
+            <div className="flex items-center gap-2 shrink-0">
+              {extraRightSlot}
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                  className="min-w-[38px] min-h-[38px] rounded-full border border-[var(--border-subtle)] bg-[#E5DCFA] dark:bg-[#2E2447] flex items-center justify-center hover:bg-[#D9CCFF] dark:hover:bg-[#3A2E58] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-border)]"
+                >
+                  {isDark ? (
+                    <Sun className="w-4 h-4 text-[#F5BE49]" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-[#5D3FD3]" />
+                  )}
+                </button>
+              )}
+
+              {primaryAction &&
+                (primaryAction.href ? (
+                  <a
+                    href={primaryAction.href}
+                    onClick={primaryAction.onClick}
+                    style={primaryButtonStyle}
+                    className={primaryButtonClass}
+                  >
+                    {primaryAction.avatarInitials && (
+                      <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
+                        {primaryAction.avatarInitials}
+                      </span>
+                    )}
+                    <span>{primaryAction.label}</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={primaryAction.onClick}
+                    style={primaryButtonStyle}
+                    className={primaryButtonClass}
+                  >
+                    {primaryAction.avatarInitials && (
+                      <span className="w-6 h-6 rounded-full bg-[#FF8A3D] border border-[#1B1722] text-[#1B1722] text-[11px] font-extrabold inline-flex items-center justify-center">
+                        {primaryAction.avatarInitials}
+                      </span>
+                    )}
+                    <span>{primaryAction.label}</span>
+                  </button>
+                ))}
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Móvil: Top compacto + dock inferior flotante con botón central azul noche de Equilibrio */}
+      {/* Móvil: Top fijo compacto + dock inferior flotante con botón central de Equilibrio */}
       <div className="md:hidden space-y-3">
         <div
           className={`${
-            inlinePreview ? '' : 'sticky top-2 z-40'
-          } px-2 sm:px-3`}
+            inlinePreview
+              ? 'px-2 sm:px-3'
+              : 'fixed top-2.5 inset-x-0 z-40 px-2 sm:px-3 pointer-events-none'
+          }`}
         >
-          <div className="growy-nav-pill rounded-full px-2 sm:px-3.5 py-1.5 flex items-center justify-between gap-1 sm:gap-2 min-w-0">
+          <div className="growy-nav-pill pointer-events-auto rounded-full px-2 sm:px-3.5 py-1.5 flex items-center justify-between gap-1 sm:gap-2 min-w-0">
             {logoHref ? (
               <a
                 href={logoHref}

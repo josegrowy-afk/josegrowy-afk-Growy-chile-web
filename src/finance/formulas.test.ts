@@ -889,7 +889,7 @@ test('Presupuesto Personal ($990 CLP / mes): acceso gratuito para admin, pago pa
 });
 
 test('Catálogo centralizado mantiene orden exacto de los 3 productos y el recomendador acierta', () => {
-  assert.equal(PRECIO_ANUAL_EQUILIBRIO, 0);
+  assert.equal(PRECIO_ANUAL_EQUILIBRIO, 49990);
   assert.equal(PRECIO_LITE_EXCEL, 4990);
   assert.deepEqual(
     GROWY_PRODUCTS.map((p) => p.id),

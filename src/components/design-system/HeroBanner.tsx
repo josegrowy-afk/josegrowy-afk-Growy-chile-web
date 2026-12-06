@@ -47,7 +47,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           {(eyebrow || eyebrowAside) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               {eyebrow && (
-                <p className="font-editorial italic text-sm sm:text-base font-medium text-[var(--editorial-crimson)]">
+                <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                   {eyebrow}
                 </p>
               )}

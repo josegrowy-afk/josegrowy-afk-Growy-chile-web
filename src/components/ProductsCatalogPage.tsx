@@ -421,9 +421,14 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
     [navItems]
   );
 
+  const effectiveAnnualPrice =
+    typeof config.annualPriceClp === 'number' && config.annualPriceClp > 0
+      ? config.annualPriceClp
+      : PRECIO_ANUAL_EQUILIBRIO;
+
   const handlePrimaryProductAction = (product: GrowyProductCatalogItem) => {
     if (product.id === 'equilibrio') {
-      if (equilibrioCycle === 'annual' && PRECIO_ANUAL_EQUILIBRIO <= 0) {
+      if (equilibrioCycle === 'annual' && effectiveAnnualPrice <= 0) {
         setEquilibrioAnnualNotice(true);
         return;
       }
@@ -459,7 +464,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
 
   const handleAddProductToCart = (product: GrowyProductCatalogItem) => {
     if (product.id === 'equilibrio') {
-      if (equilibrioCycle === 'annual' && PRECIO_ANUAL_EQUILIBRIO <= 0) {
+      if (equilibrioCycle === 'annual' && effectiveAnnualPrice <= 0) {
         setEquilibrioAnnualNotice(true);
         return;
       }
@@ -489,9 +494,9 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
   const renderCardPriceBlock = (product: GrowyProductCatalogItem) => {
     if (product.id === 'equilibrio') {
       const isAnnual = equilibrioCycle === 'annual';
-      const annualDefined = PRECIO_ANUAL_EQUILIBRIO > 0;
+      const annualDefined = effectiveAnnualPrice > 0;
       const displayedPrice = isAnnual
-        ? formatCatalogClp(PRECIO_ANUAL_EQUILIBRIO)
+        ? formatCatalogClp(effectiveAnnualPrice)
         : formatCatalogClp(product.monthlyPriceClp ?? 5990);
 
       return (
@@ -537,7 +542,9 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
               </button>
             </div>
             <span className="text-[11px] font-bold text-[var(--pos-text)] text-right">
-              {product.annualBadgeLabel}
+              {annualDefined
+                ? `${formatCatalogClp(effectiveAnnualPrice)} / año`
+                : product.annualBadgeLabel}
             </span>
           </div>
 
@@ -553,9 +560,11 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             <span className="text-[11px] font-semibold text-[var(--sec-text)]">
               {isAnnual
                 ? annualDefined
-                  ? 'Plan anual · 12 meses'
+                  ? 'Plan anual · 12 meses (ahorras $21.890)'
                   : product.annualNoteWhenZero || 'definir precio'
-                : 'Suscripción mensual'}
+                : annualDefined
+                  ? `O ${formatCatalogClp(effectiveAnnualPrice)} / año`
+                  : 'Suscripción mensual'}
             </span>
           </div>
 
@@ -645,7 +654,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
         onCenterMobileClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         centerMobileLabel="Productos Growy"
         centerMobileActive
-        className="pt-3 relative z-40"
+        className="relative z-40"
       />
 
       <main className="relative z-10 flex-1 pb-28 md:pb-16">
@@ -660,7 +669,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
           {/* ENCABEZADO DEL CATÁLOGO + GUÍA CLARA DE USO */}
           <header className="space-y-6">
             <div className="space-y-3 max-w-3xl">
-              <p className="font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+              <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                 Catálogo Growy · 3 herramientas en CLP
               </p>
               <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--text-primary)] tracking-tight leading-[1.08] text-balance">
@@ -724,43 +733,53 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             aria-label="Catálogo de productos Growy"
             className="scroll-mt-24"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-              {GROWY_PRODUCTS.map((product) => {
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch pt-2">
+              {GROWY_PRODUCTS.map((product, idx) => {
                 const isRecommended = highlightedProductId === product.id;
+                const isCenterFeatured = idx === 1;
                 const paymentTag =
                   product.id === 'equilibrio' && equilibrioCycle === 'annual'
                     ? 'Plan anual'
                     : product.paymentTypeLabel;
                 const patternVariant =
                   product.id === 'equilibrio'
-                    ? 'fanBrush'
+                    ? 'kambiru'
                     : product.id === 'equilibrio-lite-excel'
-                      ? 'leafDiamond'
-                      : 'ikatWeave';
+                      ? 'spiralHand'
+                      : 'fanBrush';
 
                 return (
-                  <div key={product.id} className="growy-ambient-halo h-full">
+                  <div
+                    key={product.id}
+                    className={`${
+                      isCenterFeatured ? 'growy-burgundy-halo lg:-translate-y-3' : 'growy-ambient-halo'
+                    } h-full transition-transform duration-200`}
+                  >
                     <SolidCard
                       as="article"
                       radius="lg"
                       interactive
                       floatingGlow
                       onClick={() => setDetailProductId(product.id)}
-                      className={`relative z-10 overflow-hidden p-6 sm:p-7 h-full flex flex-col justify-between gap-6 cursor-pointer transition-all ${
+                      className={`relative z-10 overflow-hidden !rounded-[28px] p-6 sm:p-7 h-full flex flex-col justify-between gap-6 cursor-pointer transition-all ${
+                        isCenterFeatured
+                          ? 'border-[#7A1F2B]/35 dark:border-[#F4B4C8]/35 shadow-[0_28px_58px_-16px_rgba(122,31,43,0.34),0_12px_28px_-10px_rgba(23,19,15,0.2)]'
+                          : ''
+                      } ${
                         isRecommended
-                          ? 'ring-2 ring-[#F5BE49] ring-offset-2 ring-offset-[var(--bg-canvas)]'
+                          ? 'ring-2 ring-[#F2B632] ring-offset-2 ring-offset-[var(--bg-canvas)]'
                           : ''
                       }`}
                     >
-                      <CraftEthnicCornerAccent variant={patternVariant} opacity={0.07} />
+                      <CraftEthnicCornerAccent variant={patternVariant} opacity={0.075} />
                       <div className="relative z-10 space-y-5">
                         {/* Línea de tipo consistente */}
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-editorial italic text-xs font-medium text-[var(--editorial-crimson)]">
+                          <span className="growy-eyebrow-serif text-xs sm:text-sm uppercase text-[var(--editorial-crimson)]">
                             {product.formatLabel} · {paymentTag}
                           </span>
                           {isRecommended && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#F5BE49] border border-[#18131D] text-[#18131D] text-[10px] font-extrabold uppercase tracking-[0.04em]">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#F2B632] border border-[#17130F] text-[#17130F] text-[10px] font-extrabold uppercase tracking-[0.04em]">
                               Recomendado
                             </span>
                           )}
@@ -962,7 +981,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
               className="p-6 sm:p-10 space-y-7"
             >
               <div className="space-y-2 max-w-2xl">
-                <p className="text-xs font-extrabold tracking-[0.06em] uppercase text-[var(--sec-text)]">
+                <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
                   Guía rápida en 3 pasos
                 </p>
                 <h2
