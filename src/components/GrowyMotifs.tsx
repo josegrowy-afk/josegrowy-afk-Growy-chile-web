@@ -23,11 +23,11 @@ export const GrowyLogoMark: React.FC<{
       } ${className}`}
     >
       <img
-        src="/assets/aistudio/image_e8b7052f.png"
+        src="/assets/growy-logo-mark.png"
         alt="GROWy."
         decoding="async"
         draggable={false}
-        className={`${logoHeightClass} object-contain block mix-blend-multiply contrast-[1.18] brightness-[1.03] dark:invert dark:mix-blend-screen dark:contrast-[1.18] dark:brightness-[1.03]`}
+        className={`${logoHeightClass} object-contain block dark:invert dark:brightness-110`}
       />
 
       {showSlogan && (

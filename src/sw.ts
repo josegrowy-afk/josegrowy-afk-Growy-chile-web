@@ -48,7 +48,7 @@ if (hasPrecachedIndex) {
         return fallback ?? Response.error();
       },
       {
-        denylist: [/^\/api\//, /^\/__\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+        denylist: [/^\/api\//, /^\/__/, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
       }
     )
   );
