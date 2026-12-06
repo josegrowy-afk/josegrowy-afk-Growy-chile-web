@@ -8,7 +8,6 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
-  Tag,
   Trash2,
   Wallet,
   X,
@@ -17,19 +16,21 @@ import { AnimatePresence, motion } from 'motion/react';
 import { calculatePlanComparisonFromConfig } from '../finance/phase1Insights';
 import {
   BILLING_DAY_OPTIONS,
-  calculateDiscountedClp,
   formatClp,
   getPersonalBudgetPricing,
-  normalizeCouponCode,
 } from '../finance/subscription';
 import {
   createCartCheckoutSession,
   trackFunnelStepOncePerSession,
-  validateDiscountCoupon,
 } from '../firebase/services';
-import type { AppConfig, BillingDay, CartItemId, UserProfile } from '../types/finance';
+import type { AppConfig, BillingDay, UserProfile } from '../types/finance';
 import { useCart } from './CartContext';
 import { EquilibrioProductIcon } from './GrowyMotifs';
+import {
+  GROWY_GUIDE_MESSAGES,
+  GrowyGuideBubble,
+  GrowyMascot,
+} from './GrowyMascot';
 import { GROWY_EASE } from './MotionPrimitives';
 
 export const REOPEN_CART_AFTER_AUTH_KEY = 'growy_reopen_cart_after_auth';
@@ -85,15 +86,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onOpenLicenseTerms,
   onOpenPrivacy,
 }) => {
-  const {
-    items,
-    appliedCoupon,
-    isOpen,
-    addItem,
-    removeItem,
-    closeCart,
-    setAppliedCoupon,
-  } = useCart();
+  const { items, isOpen, addItem, removeItem, closeCart } = useCart();
 
   const planSummary = useMemo(() => calculatePlanComparisonFromConfig(config), [config]);
   const pbPricing = useMemo(() => getPersonalBudgetPricing(config), [config]);
@@ -107,13 +100,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const hasExcel = items.includes('excel_lite');
   const hasPersonalBudget = items.includes('personal_budget');
   const requiresAuth = hasEquilibrio || hasPersonalBudget;
-
-  const [couponInput, setCouponInput] = useState('');
-  const [couponBusy, setCouponBusy] = useState(false);
-  const [couponFeedback, setCouponFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
 
   const [billingDay, setBillingDay] = useState<BillingDay>(
     profile?.billingDay === 5 || profile?.billingDay === 15 || profile?.billingDay === 30
@@ -150,7 +136,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             : id === 'personal_budget'
               ? pbPricing.priceClp
               : excelBaseClp;
-      const calc = calculateDiscountedClp(base, appliedCoupon?.discountPercent);
       return {
         id,
         title:
@@ -169,62 +154,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               : id === 'personal_budget'
                 ? 'Suscripción mensual · finanzas del dueño pyme'
                 : 'Pago único · entrega por correo',
-        baseClp: calc.subtotalClp,
-        finalClp: calc.finalClp,
-        discountClp: calc.discountClp,
+        finalClp: base,
       };
     });
-  }, [items, planSummary, pbPricing.priceClp, excelBaseClp, excelProductName, appliedCoupon]);
+  }, [items, planSummary, pbPricing.priceClp, excelBaseClp, excelProductName]);
 
-  const subtotalClp = useMemo(
-    () => lines.reduce((sum, l) => sum + l.baseClp, 0),
-    [lines]
-  );
   const totalClp = useMemo(() => lines.reduce((sum, l) => sum + l.finalClp, 0), [lines]);
-  const discountClp = Math.max(0, subtotalClp - totalClp);
-
-  const handleApplyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = normalizeCouponCode(couponInput);
-    if (!normalized) {
-      setCouponFeedback({ type: 'err', text: 'Escribe tu código de cupón.' });
-      return;
-    }
-    setCouponBusy(true);
-    setCouponFeedback(null);
-    setCheckoutError(null);
-    try {
-      const check = await validateDiscountCoupon(normalized);
-      if (!check.valid || !check.coupon) {
-        setCouponFeedback({
-          type: 'err',
-          text: check.message || 'Ese cupón no es válido o está desactivado.',
-        });
-        return;
-      }
-      setAppliedCoupon(check.coupon);
-      setCouponInput('');
-      setCouponFeedback({
-        type: 'ok',
-        text: `Cupón ${check.coupon.code} aplicado (-${check.coupon.discountPercent}% de descuento).`,
-      });
-    } catch {
-      setCouponFeedback({
-        type: 'err',
-        text: 'No pudimos validar tu cupón en este momento.',
-      });
-    } finally {
-      setCouponBusy(false);
-    }
-  };
-
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponFeedback(null);
-    setCheckoutError(null);
-  };
 
   const handleStartLoginFromCart = () => {
+    void trackFunnelStepOncePerSession('payment', {
+      source: 'landing',
+      planType: hasAnnual ? 'annual' : 'monthly',
+    });
     try {
       sessionStorage.setItem(REOPEN_CART_AFTER_AUTH_KEY, '1');
     } catch {
@@ -237,6 +178,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const handleCheckout = async () => {
     setCheckoutError(null);
     if (items.length === 0) return;
+
+    void trackFunnelStepOncePerSession('payment', {
+      source: 'landing',
+      planType: hasAnnual ? 'annual' : 'monthly',
+    });
 
     if (requiresAuth && !isSignedIn) {
       handleStartLoginFromCart();
@@ -271,13 +217,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     setSubmitting(true);
     try {
-      void trackFunnelStepOncePerSession('payment', {
-        source: 'landing',
-        planType: hasAnnual ? 'annual' : 'monthly',
-      });
       const res = await createCartCheckoutSession({
         items,
-        couponCode: appliedCoupon?.code,
         billingDay: hasMonthly ? billingDay : undefined,
         buyerName: hasExcel ? buyerName.trim() : profile?.displayName,
         buyerEmail: hasExcel ? buyerEmail.trim().toLowerCase() : profile?.email,
@@ -353,16 +294,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
               {items.length === 0 ? (
-                <div className="py-6 space-y-5">
-                  <div className="p-5 rounded-[24px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] text-center space-y-2">
+                <div className="py-4 space-y-5">
+                  <div className="p-5 rounded-[24px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] text-center space-y-2.5">
+                    <GrowyMascot
+                      pose="relajado"
+                      size="sm"
+                      alt="Mascota de GROWy esperando tu selección"
+                      className="mx-auto"
+                    />
                     <p className="font-display text-lg font-bold text-[var(--text-primary)]">
                       Tu carrito está vacío
                     </p>
                     <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                      Elige el producto que mejor se adapte a tu momento y activa un cupón de
-                      descuento al pagar.
+                      Elige el producto que mejor se adapte a tu momento y agrégalo para pagar en
+                      Mercado Pago.
                     </p>
                   </div>
+
+                  <GrowyGuideBubble
+                    message={GROWY_GUIDE_MESSAGES.trustPurchase}
+                    tone="lilac"
+                    showMascot={false}
+                  />
 
                   <div className="space-y-2.5">
                     <p className="text-xs font-bold uppercase tracking-wide text-[var(--sec-text)]">
@@ -524,20 +477,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           )}
 
                           <div className="text-right font-mono tabular-nums">
-                            {appliedCoupon && line.discountClp > 0 ? (
-                              <div className="flex items-baseline gap-1.5 justify-end">
-                                <span className="text-xs line-through text-[var(--text-secondary)]">
-                                  {formatClp(line.baseClp)}
-                                </span>
-                                <span className="text-sm font-extrabold text-[var(--pos-text)]">
-                                  {formatClp(line.finalClp)}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-sm font-extrabold text-[var(--text-primary)]">
-                                {formatClp(line.finalClp)}
-                              </span>
-                            )}
+                            <span className="text-sm font-extrabold text-[var(--text-primary)]">
+                              {formatClp(line.finalClp)}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -576,71 +518,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       )}
                     </div>
-                  </div>
-
-                  {/* Cupón de descuento (50% o 15%) */}
-                  <div className="p-4 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                        <Tag className="w-3.5 h-3.5 text-[var(--accent-strong)]" />
-                        <span>Cupón de descuento</span>
-                      </span>
-                      {appliedCoupon && (
-                        <button
-                          type="button"
-                          onClick={handleRemoveCoupon}
-                          className="text-xs font-semibold text-[var(--danger-text)] hover:underline cursor-pointer"
-                        >
-                          Quitar cupón
-                        </button>
-                      )}
-                    </div>
-
-                    {appliedCoupon ? (
-                      <div className="p-3 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-mono text-xs font-extrabold text-[var(--pos-text)]">
-                            {appliedCoupon.code} · -{appliedCoupon.discountPercent}% dcto
-                          </p>
-                          <p className="text-[11px] text-[var(--text-secondary)]">
-                            Se aplicará automáticamente al total en Mercado Pago.
-                          </p>
-                        </div>
-                        <Check className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
-                      </div>
-                    ) : (
-                      <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                        <input
-                          type="text"
-                          value={couponInput}
-                          onChange={(e) => {
-                            setCouponInput(e.target.value.toUpperCase());
-                            setCouponFeedback(null);
-                          }}
-                          placeholder="Ej. PYME50 o BIENVENIDA15"
-                          className="boho-input flex-1 font-mono uppercase text-xs !py-2 !min-h-[40px]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={couponBusy}
-                          className="min-h-[40px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 hover:opacity-90"
-                        >
-                          {couponBusy ? 'Validando...' : 'Activar'}
-                        </button>
-                      </form>
-                    )}
-
-                    {couponFeedback && (
-                      <p
-                        className={`text-xs font-semibold ${
-                          couponFeedback.type === 'ok'
-                            ? 'text-[var(--pos-text)]'
-                            : 'text-[var(--danger-text)]'
-                        }`}
-                      >
-                        {couponFeedback.text}
-                      </p>
-                    )}
                   </div>
 
                   {/* Requisitos para productos con cuenta vinculada (Equilibrio y/o Presupuesto Personal) */}
@@ -780,6 +657,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       </label>
                     </div>
                   )}
+                  <GrowyGuideBubble
+                    message={GROWY_GUIDE_MESSAGES.trustPurchase}
+                    pose="gafas"
+                    showMascot
+                    tone="lilac"
+                  />
                 </>
               )}
             </div>
@@ -788,19 +671,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             {items.length > 0 && (
               <div className="p-5 sm:p-6 border-t border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] space-y-3.5 shrink-0">
                 <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between text-[var(--text-secondary)]">
-                    <span>Subtotal</span>
-                    <span className="font-mono tabular-nums">{formatClp(subtotalClp)}</span>
-                  </div>
-                  {appliedCoupon && discountClp > 0 && (
-                    <div className="flex items-center justify-between text-[var(--pos-text)] font-semibold">
-                      <span>
-                        Descuento cupón {appliedCoupon.code} (-{appliedCoupon.discountPercent}%)
-                      </span>
-                      <span className="font-mono tabular-nums">-{formatClp(discountClp)}</span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-hairline)] text-sm font-extrabold text-[var(--text-primary)]">
+                  <div className="flex items-center justify-between text-sm font-extrabold text-[var(--text-primary)]">
                     <span>Total a pagar</span>
                     <span className="font-mono tabular-nums text-lg">
                       {formatClp(totalClp)} CLP

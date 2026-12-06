@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -42,18 +43,22 @@ import type {
   AccessCode,
   AccessStatus,
   AdminLogEntry,
+  AdminRealDatabaseCounts,
   AdminTrafficStats,
   AppConfig,
   BillingDay,
   BusinessWorkspace,
   CartItemId,
+  CartOrderRecord,
   DiscountCoupon,
   DiscountPercent,
+  EquilibrioOrderRecord,
   ExcelOrderRecord,
   FaqCategory,
   FaqItem,
   FunnelEventRecord,
   FunnelStep,
+  GuideLeadRecord,
   LandingContentConfig,
   MpSubscriptionStatus,
   PaymentHistoryEntry,
@@ -62,6 +67,7 @@ import type {
   PaymentStatus,
   PlanType,
   PushSubscriptionRecord,
+  SiteDailyStatRecord,
   SupportTicket,
   TestimonialItem,
   TicketAttachment,
@@ -3034,6 +3040,19 @@ function getAnonymousSessionId(): string {
   }
 }
 
+function getChileDayISO(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Santiago',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 export async function recordFunnelEvent(params: {
   step: FunnelStep;
   source?: FunnelEventRecord['source'];
@@ -3042,7 +3061,7 @@ export async function recordFunnelEvent(params: {
   try {
     const id = `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     const sessionId = getAnonymousSessionId();
-    const day = new Date().toISOString().slice(0, 10);
+    const day = getChileDayISO();
     const payload = JSON.parse(
       JSON.stringify({
         id,
@@ -3086,7 +3105,7 @@ export function subscribeFunnelEventsAdmin(
   const q = query(
     collection(db, 'funnelEvents'),
     orderBy('createdAt', 'desc'),
-    limit(500)
+    limit(2000)
   );
   return onSnapshot(
     q,
@@ -3817,6 +3836,192 @@ export async function verifyCartPaymentReturn(params: {
       'Estamos confirmando tu compra del carrito con Mercado Pago.',
   };
 }
+
+/* ============================================================================
+ * PANEL ADMIN: CONTEOS EXACTOS EN FIRESTORE Y ÓRDENES DE COMPRA / TRÁFICO REAL
+ * ============================================================================ */
+
+async function safeCountQuery(q: Parameters<typeof getCountFromServer>[0]): Promise<number> {
+  try {
+    const snap = await getCountFromServer(q);
+    return snap.data().count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function fetchAdminRealDatabaseCounts(): Promise<AdminRealDatabaseCounts> {
+  const usersCol = collection(db, 'users');
+  const funnelCol = collection(db, 'funnelEvents');
+  const eqCol = collection(db, 'equilibrioOrders');
+  const cartCol = collection(db, 'cartOrders');
+  const excelCol = collection(db, 'excelOrders');
+  const leadsCol = collection(db, 'guideLeads');
+
+  const [
+    usersTotal,
+    funnelVisit,
+    funnelLogin,
+    funnelOnboarding,
+    funnelFirstCalculation,
+    funnelPayment,
+    equilibrioOrdersTotal,
+    equilibrioOrdersPending,
+    equilibrioOrdersPaid,
+    cartOrdersTotal,
+    cartOrdersPending,
+    cartOrdersPaid,
+    excelOrdersTotal,
+    excelOrdersPending,
+    excelOrdersPaid,
+    excelOrdersDelivered,
+    guideLeadsTotal,
+  ] = await Promise.all([
+    safeCountQuery(usersCol),
+    safeCountQuery(query(funnelCol, where('step', '==', 'visit'))),
+    safeCountQuery(query(funnelCol, where('step', '==', 'login'))),
+    safeCountQuery(query(funnelCol, where('step', '==', 'onboarding'))),
+    safeCountQuery(query(funnelCol, where('step', '==', 'first_calculation'))),
+    safeCountQuery(query(funnelCol, where('step', '==', 'payment'))),
+    safeCountQuery(eqCol),
+    safeCountQuery(query(eqCol, where('status', '==', 'pendiente'))),
+    safeCountQuery(query(eqCol, where('status', '==', 'pagada'))),
+    safeCountQuery(cartCol),
+    safeCountQuery(query(cartCol, where('status', '==', 'pendiente'))),
+    safeCountQuery(query(cartCol, where('status', '==', 'pagada'))),
+    safeCountQuery(excelCol),
+    safeCountQuery(query(excelCol, where('status', '==', 'pendiente'))),
+    safeCountQuery(query(excelCol, where('status', '==', 'pagada'))),
+    safeCountQuery(query(excelCol, where('status', '==', 'entregada'))),
+    safeCountQuery(leadsCol),
+  ]);
+
+  return {
+    usersTotal,
+    funnelVisit,
+    funnelLogin,
+    funnelOnboarding,
+    funnelFirstCalculation,
+    funnelPayment,
+    equilibrioOrdersTotal,
+    equilibrioOrdersPending,
+    equilibrioOrdersPaid,
+    cartOrdersTotal,
+    cartOrdersPending,
+    cartOrdersPaid,
+    excelOrdersTotal,
+    excelOrdersPending,
+    excelOrdersPaid,
+    excelOrdersDelivered,
+    guideLeadsTotal,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+export function subscribeEquilibrioOrdersAdmin(
+  onUpdate: (orders: EquilibrioOrderRecord[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'equilibrioOrders'),
+    orderBy('createdAt', 'desc'),
+    limit(250)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => ({
+          ...(d.data() as EquilibrioOrderRecord),
+          id: d.id,
+        }))
+      );
+    },
+    (err) => {
+      console.warn('No se pudieron cargar órdenes de Equilibrio/Presupuesto:', err);
+      onUpdate([]);
+    }
+  );
+}
+
+export function subscribeCartOrdersAdmin(
+  onUpdate: (orders: CartOrderRecord[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'cartOrders'),
+    orderBy('createdAt', 'desc'),
+    limit(250)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => ({
+          ...(d.data() as CartOrderRecord),
+          id: d.id,
+        }))
+      );
+    },
+    (err) => {
+      console.warn('No se pudieron cargar órdenes del carrito:', err);
+      onUpdate([]);
+    }
+  );
+}
+
+export function subscribeSiteDailyStatsAdmin(
+  onUpdate: (docs: SiteDailyStatRecord[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'siteDailyStats'),
+    orderBy('day', 'desc'),
+    limit(95)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => {
+          const data = d.data() as Partial<SiteDailyStatRecord>;
+          return {
+            day: typeof data.day === 'string' && data.day ? data.day : d.id,
+            views: typeof data.views === 'number' && Number.isFinite(data.views) ? data.views : 0,
+            updatedAt: data.updatedAt,
+          };
+        })
+      );
+    },
+    (err) => {
+      console.warn('No se pudieron cargar vistas diarias en Firestore:', err);
+      onUpdate([]);
+    }
+  );
+}
+
+export function subscribeGuideLeadsAdmin(
+  onUpdate: (leads: GuideLeadRecord[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'guideLeads'),
+    orderBy('createdAt', 'desc'),
+    limit(250)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => ({
+          ...(d.data() as GuideLeadRecord),
+          id: d.id,
+        }))
+      );
+    },
+    (err) => {
+      console.warn('No se pudieron cargar leads de calculadora:', err);
+      onUpdate([]);
+    }
+  );
+}
+
 
 
 

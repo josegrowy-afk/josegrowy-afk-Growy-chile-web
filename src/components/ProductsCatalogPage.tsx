@@ -53,7 +53,13 @@ import {
   CraftPatternDivider,
   CraftStampBadge,
 } from './CraftPatterns';
-import { GrowyCharacterArtwork, GrowyLogoMark } from './GrowyMotifs';
+import { GrowyLogoMark } from './GrowyMotifs';
+import {
+  GROWY_GUIDE_MESSAGES,
+  GrowyGuideBubble,
+  GrowyMascot,
+  type MascotPose,
+} from './GrowyMascot';
 import { GROWY_EASE } from './MotionPrimitives';
 import { EquilibrioProductMockup } from './ProductShowcaseCard';
 
@@ -451,12 +457,17 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
     }
 
     if (product.id === 'equilibrio-lite-excel') {
+      void trackFunnelStepOncePerSession('payment', { source: 'landing' });
       setDetailProductId(null);
       setExcelModalOpen(true);
       return;
     }
 
     if (product.id === 'presupuesto-personal') {
+      void trackFunnelStepOncePerSession('payment', {
+        source: 'landing',
+        planType: 'monthly',
+      });
       setDetailProductId(null);
       onOpenPersonalBudget();
     }
@@ -468,15 +479,24 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
         setEquilibrioAnnualNotice(true);
         return;
       }
+      void trackFunnelStepOncePerSession('payment', {
+        source: 'landing',
+        planType: equilibrioCycle,
+      });
       addItem(equilibrioCycle === 'annual' ? 'equilibrio_annual' : 'equilibrio_monthly');
       openCart();
       return;
     }
     if (product.id === 'equilibrio-lite-excel') {
+      void trackFunnelStepOncePerSession('payment', { source: 'landing' });
       addItem('excel_lite');
       openCart();
       return;
     }
+    void trackFunnelStepOncePerSession('payment', {
+      source: 'landing',
+      planType: 'monthly',
+    });
     addItem('personal_budget');
     openCart();
   };
@@ -707,7 +727,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                     Paga en CLP con Mercado Pago
                   </p>
                   <p className="text-[var(--text-secondary)] leading-relaxed mt-0.5">
-                    Suscripción mensual flexible o pago único sin mensualidades. Acepta cupones en carrito.
+                    Suscripción mensual flexible o pago único sin mensualidades.
                   </p>
                 </div>
               </div>
@@ -748,6 +768,13 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                       ? 'spiralHand'
                       : 'fanBrush';
 
+                const productMascotPose: MascotPose =
+                  product.id === 'equilibrio'
+                    ? 'trabajando'
+                    : product.id === 'equilibrio-lite-excel'
+                      ? 'estudiando'
+                      : 'relajado';
+
                 return (
                   <div
                     key={product.id}
@@ -785,17 +812,25 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                           )}
                         </div>
 
-                        {/* Sello + Nombre */}
-                        <div className="flex items-start gap-3.5">
-                          {renderProductIcon(product.id)}
-                          <div className="min-w-0">
-                            <span className="block font-mono text-[11px] font-bold text-[var(--text-secondary)]">
-                              Producto {product.orderNumber}
-                            </span>
-                            <h2 className="font-display text-xl sm:text-[1.3rem] font-extrabold text-[var(--text-primary)] leading-snug tracking-tight">
-                              {product.name}
-                            </h2>
+                        {/* Sello + Nombre + Pose dedicada por producto */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            {renderProductIcon(product.id)}
+                            <div className="min-w-0">
+                              <span className="block font-mono text-[11px] font-bold text-[var(--text-secondary)]">
+                                Producto {product.orderNumber}
+                              </span>
+                              <h2 className="font-display text-xl sm:text-[1.3rem] font-extrabold text-[var(--text-primary)] leading-snug tracking-tight">
+                                {product.name}
+                              </h2>
+                            </div>
                           </div>
+
+                          <GrowyMascot
+                            pose={productMascotPose}
+                            size="sm"
+                            className="shrink-0"
+                          />
                         </div>
 
                         {/* Descripción de una línea */}
@@ -877,7 +912,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                             className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--editorial-crimson)] hover:underline cursor-pointer py-1"
                           >
                             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                            <span>Agregar al carrito (usar cupón)</span>
+                            <span>Agregar al carrito</span>
                           </button>
                         </div>
                       </div>
@@ -980,20 +1015,36 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
               floatingGlow
               className="p-6 sm:p-10 space-y-7"
             >
-              <div className="space-y-2 max-w-2xl">
-                <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
-                  Guía rápida en 3 pasos
-                </p>
-                <h2
-                  id="quiz-eleccion-title"
-                  className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight"
-                >
-                  <EditorialText text="¿No sabes *cuál elegir*?" />
-                </h2>
-                <p className="text-sm text-[var(--text-secondary)]">
-                  Responde estas 3 preguntas rápidas y te recomendamos al tiro la herramienta que calza contigo.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="space-y-2 max-w-2xl">
+                  <p className="growy-eyebrow-serif text-[15px] sm:text-base uppercase text-[var(--editorial-crimson)]">
+                    Guía rápida en 3 pasos
+                  </p>
+                  <h2
+                    id="quiz-eleccion-title"
+                    className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight"
+                  >
+                    <EditorialText text="¿No sabes *cuál elegir*?" />
+                  </h2>
+                  <p className="text-sm text-[var(--text-secondary)]">
+                    Responde estas 3 preguntas rápidas y te recomendamos al tiro la herramienta que calza contigo.
+                  </p>
+                </div>
+
+                {/* Mascota guía única dentro del selector rápido de producto */}
+                <GrowyMascot
+                  pose="investigando"
+                  size="sm"
+                  alt="Mascota de GROWy ayudándote a elegir tu herramienta ideal"
+                  className="shrink-0 self-start"
+                />
               </div>
+
+              <GrowyGuideBubble
+                message={GROWY_GUIDE_MESSAGES.productSelector}
+                tone="lilac"
+                showMascot={false}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {/* Pregunta 1 */}
@@ -1155,7 +1206,14 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
       <footer className="relative z-10 border-t border-[var(--border-subtle)] pt-8 pb-28 md:pb-8 bg-[var(--bg-canvas)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-secondary)]">
           <div className="flex items-center gap-3">
-            <GrowyCharacterArtwork className="w-8 h-8 shrink-0 select-none" />
+            {/* Versión miniatura del personaje en el pie de página */}
+            <GrowyMascot
+              pose="mini"
+              size="xs"
+              medallion
+              animate="none"
+              className="!w-9 !h-9"
+            />
             <GrowyLogoMark size="sm" />
             <span className="hidden sm:inline opacity-75">· {config.contactEmail}</span>
           </div>
@@ -1286,7 +1344,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                     className="w-full min-h-[42px] px-5 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--sec-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                    <span>Agregar al carrito (usar cupón 15% o 50%)</span>
+                    <span>Agregar al carrito</span>
                   </button>
                 </div>
               </div>

@@ -13,6 +13,11 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { validateEmailAuthFields, type EmailAuthMode } from '../finance/phase4Marketing';
 import { EquilibrioProductIcon, GrowyLogoMark } from './GrowyMotifs';
+import {
+  GROWY_GUIDE_MESSAGES,
+  GrowyGuideBubble,
+  GrowyMascot,
+} from './GrowyMascot';
 import { GROWY_EASE } from './MotionPrimitives';
 import { EditorialText } from './design-system';
 
@@ -148,6 +153,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </div>
 
+            {!infoMessage && (
+              <GrowyGuideBubble
+                message={GROWY_GUIDE_MESSAGES.trustPurchase}
+                pose="gafas"
+                showMascot
+                tone="lilac"
+              />
+            )}
+
             {/* Opción 1: Google Sign-In */}
             <button
               type="button"
@@ -223,9 +237,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             {infoMessage && (
-              <div className="p-3.5 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs font-semibold text-[var(--pos-text)] flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{infoMessage}</span>
+              <div className="p-3.5 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs font-semibold text-[var(--pos-text)] flex items-center gap-3">
+                <GrowyMascot pose="feliz" size="xs" animate="pop" decorative />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{GROWY_GUIDE_MESSAGES.success}</span>
+                  </p>
+                  <p className="text-[var(--text-secondary)] font-normal">{infoMessage}</p>
+                </div>
               </div>
             )}
 

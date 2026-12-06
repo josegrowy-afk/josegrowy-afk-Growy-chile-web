@@ -19,6 +19,11 @@ import type { CurrencyConfig, PublicBreakEvenDraft } from '../types/finance';
 import { ChipLink } from './design-system/ChipLink';
 import { SolidCard } from './design-system/GlassCard';
 import { EditorialText } from './design-system/SectionTitle';
+import {
+  GROWY_GUIDE_MESSAGES,
+  GrowyGuideBubble,
+  GrowyMascot,
+} from './GrowyMascot';
 
 interface PublicBreakEvenCalculatorProps {
   onSaveAndContinue: (draft: Omit<PublicBreakEvenDraft, 'createdAt'>) => void;
@@ -292,18 +297,27 @@ export const PublicBreakEvenCalculator: React.FC<PublicBreakEvenCalculatorProps>
 
   return (
     <SolidCard radius="lg" shadowTone="lilac" radiusTone="a" className="p-6 sm:p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
-            <Calculator className="w-4 h-4 shrink-0" />
-            <span>Calculadoras gratuitas · Sin registro previo</span>
-          </span>
-          <h3 className="font-display text-2xl sm:text-[1.75rem] font-extrabold text-[var(--text-primary)] tracking-tight">
-            <EditorialText text={activeHeadline} />
-          </h3>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-2xl">
-            {activeSubtitle}
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          {/* Mascota oficial investigando junto al título de la calculadora */}
+          <GrowyMascot
+            pose="investigando"
+            size="sm"
+            alt="Mascota de GROWy investigando tus números con una lupa"
+            className="hidden xs:inline-flex sm:inline-flex shrink-0"
+          />
+          <div className="space-y-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 font-editorial italic text-sm font-medium text-[var(--editorial-crimson)]">
+              <Calculator className="w-4 h-4 shrink-0" />
+              <span>Calculadoras gratuitas · Sin registro previo</span>
+            </span>
+            <h3 className="font-display text-2xl sm:text-[1.75rem] font-extrabold text-[var(--text-primary)] tracking-tight">
+              <EditorialText text={activeHeadline} />
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-2xl">
+              {activeSubtitle}
+            </p>
+          </div>
         </div>
 
         <ChipLink
@@ -313,6 +327,13 @@ export const PublicBreakEvenCalculator: React.FC<PublicBreakEvenCalculatorProps>
           className="self-start sm:self-center shrink-0"
         />
       </div>
+
+      {/* Globo guía de uso rápido de la calculadora */}
+      <GrowyGuideBubble
+        message={GROWY_GUIDE_MESSAGES.calculatorIntro}
+        tone="lilac"
+        showMascot={false}
+      />
 
       {/* Selector de 3 mini-calculadoras rápidas */}
       <div className="overflow-x-auto pb-1">
@@ -449,17 +470,24 @@ export const PublicBreakEvenCalculator: React.FC<PublicBreakEvenCalculatorProps>
           </div>
 
           {result.validationMessage ? (
-            <div
-              role="status"
-              className="p-5 growy-craft-radius-a bg-[var(--warn-soft)] border border-[var(--ink-border)] flex items-start gap-3"
-            >
-              <AlertCircle className="w-5 h-5 text-[var(--warn-text)] shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs sm:text-sm">
-                <p className="font-bold text-[var(--text-primary)]">{result.validationMessage}</p>
-                <p className="text-[var(--text-secondary)] leading-relaxed">
-                  {result.simpleExplanation}
-                </p>
+            <div className="space-y-3">
+              <div
+                role="status"
+                className="p-5 growy-craft-radius-a bg-[var(--warn-soft)] border border-[var(--ink-border)] flex items-start gap-3"
+              >
+                <AlertCircle className="w-5 h-5 text-[var(--warn-text)] shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs sm:text-sm">
+                  <p className="font-bold text-[var(--text-primary)]">{result.validationMessage}</p>
+                  <p className="text-[var(--text-secondary)] leading-relaxed">
+                    {result.simpleExplanation}
+                  </p>
+                </div>
               </div>
+              <GrowyGuideBubble
+                message={GROWY_GUIDE_MESSAGES.calculatorInvalid}
+                tone="warn"
+                showMascot={false}
+              />
             </div>
           ) : (
             <div className="space-y-4">
@@ -523,6 +551,12 @@ export const PublicBreakEvenCalculator: React.FC<PublicBreakEvenCalculatorProps>
                   <strong>En simple:</strong> {result.simpleExplanation}
                 </p>
               </div>
+
+              <GrowyGuideBubble
+                message={GROWY_GUIDE_MESSAGES.calculatorValid}
+                tone="pos"
+                showMascot={false}
+              />
             </div>
           )}
         </>

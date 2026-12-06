@@ -10,24 +10,20 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  Tag,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { PRECIO_LITE_EXCEL } from '../data/productsCatalog';
-import {
-  calculateDiscountedClp,
-  formatClp,
-  normalizeCouponCode,
-} from '../finance/subscription';
+import { formatClp } from '../finance/subscription';
 import {
   createExcelCheckoutOrder,
   DEFAULT_LANDING_CONTENT,
-  validateDiscountCoupon,
+  trackFunnelStepOncePerSession,
 } from '../firebase/services';
-import type { AppConfig, DiscountPercent } from '../types/finance';
+import type { AppConfig } from '../types/finance';
 import { CraftEthnicCornerAccent, CraftStampBadge } from './CraftPatterns';
 import { SectionTitle, SolidCard } from './design-system';
+import { GROWY_GUIDE_MESSAGES, GrowyMascot } from './GrowyMascot';
 import { GROWY_EASE, ScrollReveal } from './MotionPrimitives';
 
 export interface ExcelReturnStatus {
@@ -96,6 +92,7 @@ export const EquilibrioLiteExcelSection: React.FC<EquilibrioLiteExcelSectionProp
   }
 
   const handleOpenModal = () => {
+    void trackFunnelStepOncePerSession('payment', { source: 'landing' });
     setModalOpen(true);
   };
 
@@ -121,20 +118,32 @@ export const EquilibrioLiteExcelSection: React.FC<EquilibrioLiteExcelSectionProp
             {/* Encabezado del producto + tarjeta de precio + aviso obligatorio sin scroll */}
             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
               <div className="lg:col-span-7 space-y-4">
-                <div className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.06em] text-[var(--sec-text)]">
-                  <CraftStampBadge variant="hand-pink" />
-                  <div className="flex items-center gap-2">
-                    <FileSpreadsheet className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
-                    <span>{lc.excelEyebrow}</span>
-                  </div>
-                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-3 min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.06em] text-[var(--sec-text)]">
+                      <CraftStampBadge variant="hand-pink" />
+                      <div className="flex items-center gap-2">
+                        <FileSpreadsheet className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
+                        <span>{lc.excelEyebrow}</span>
+                      </div>
+                    </div>
 
-                <SectionTitle
-                  as="h2"
-                  size="lg"
-                  title={productName}
-                  subtitle={lc.excelSubtitle}
-                />
+                    <SectionTitle
+                      as="h2"
+                      size="lg"
+                      title={productName}
+                      subtitle={lc.excelSubtitle}
+                    />
+                  </div>
+
+                  {/* Mascota oficial estudiando junto a Equilibrio Lite Excel */}
+                  <GrowyMascot
+                    pose="estudiando"
+                    size="sm"
+                    alt="Mascota de GROWy estudiando la planilla Equilibrio Lite Excel"
+                    className="shrink-0"
+                  />
+                </div>
 
                 <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                   {lc.excelAudienceText}
@@ -187,7 +196,10 @@ export const EquilibrioLiteExcelSection: React.FC<EquilibrioLiteExcelSectionProp
                 {onAddExcelToCart && (
                   <button
                     type="button"
-                    onClick={onAddExcelToCart}
+                    onClick={() => {
+                      void trackFunnelStepOncePerSession('payment', { source: 'landing' });
+                      onAddExcelToCart();
+                    }}
                     className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
@@ -397,26 +409,56 @@ export const ExcelReturnStatusBanner: React.FC<{
       }`}
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           {returnStatus.loading ? (
-            <Sparkles className="w-5 h-5 text-[var(--sec-text)] shrink-0 mt-0.5 animate-pulse" />
+            <GrowyMascot
+              pose="mini"
+              size="xs"
+              medallion
+              animate="float"
+              alt="Mascota de GROWy verificando tu compra"
+            />
           ) : returnStatus.ok ? (
-            <CheckCircle2 className="w-5 h-5 text-[var(--pos-text)] shrink-0 mt-0.5" />
+            <GrowyMascot
+              pose="feliz"
+              size="sm"
+              animate="pop"
+              alt="Mascota de GROWy celebrando tu compra confirmada"
+            />
           ) : (
-            <AlertCircle className="w-5 h-5 text-[var(--warn-text)] shrink-0 mt-0.5" />
+            <GrowyMascot
+              pose="sorprendido"
+              size="sm"
+              animate="pop"
+              alt="Mascota de GROWy revisando el estado de tu compra"
+            />
           )}
           <div className="space-y-1">
-            <p className="font-display text-lg font-extrabold text-[var(--text-primary)]">
-              {returnStatus.loading
-                ? 'Confirmando tu pago de Equilibrio Lite Excel...'
-                : returnStatus.ok
-                  ? '¡Pago confirmado y planilla enviada!'
-                  : 'Estado de tu compra de Equilibrio Lite Excel'}
-            </p>
+            <div className="flex items-center gap-2">
+              {returnStatus.loading ? (
+                <Sparkles className="w-4 h-4 text-[var(--sec-text)] shrink-0 animate-pulse" />
+              ) : returnStatus.ok ? (
+                <CheckCircle2 className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-[var(--warn-text)] shrink-0" />
+              )}
+              <p className="font-display text-lg font-extrabold text-[var(--text-primary)]">
+                {returnStatus.loading
+                  ? 'Confirmando tu pago de Equilibrio Lite Excel...'
+                  : returnStatus.ok
+                    ? '¡Pago confirmado y planilla enviada!'
+                    : 'Estado de tu compra de Equilibrio Lite Excel'}
+              </p>
+            </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
               {returnStatus.message ||
                 'Estamos consultando con Mercado Pago para generar tu copia personalizada y enviarla a tu correo.'}
             </p>
+            {returnStatus.ok && (
+              <p className="text-xs font-semibold text-[var(--pos-text)]">
+                {GROWY_GUIDE_MESSAGES.success}
+              </p>
+            )}
             {returnStatus.licenseId && (
               <p className="text-xs font-mono font-bold text-[var(--text-primary)] pt-1">
                 Licencia personal: {returnStatus.licenseId}
@@ -472,59 +514,11 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [couponInput, setCouponInput] = useState('');
-  const [couponBusy, setCouponBusy] = useState(false);
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountPercent: DiscountPercent;
-  } | null>(null);
-  const [couponFeedback, setCouponFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
-
-  const excelPriceCalc = calculateDiscountedClp(excelBaseClp, appliedCoupon?.discountPercent);
-
-  const handleValidateModalCoupon = async () => {
-    const clean = normalizeCouponCode(couponInput);
-    if (!clean) {
-      setCouponFeedback({ type: 'err', text: 'Ingresa tu código de cupón.' });
-      return;
-    }
-    setCouponBusy(true);
-    setCouponFeedback(null);
-    setFormError(null);
-    try {
-      const res = await validateDiscountCoupon(clean);
-      if (!res.valid || !res.coupon) {
-        setCouponFeedback({
-          type: 'err',
-          text: res.message || 'Ese cupón no es válido o está desactivado.',
-        });
-        return;
-      }
-      setAppliedCoupon({
-        code: res.coupon.code,
-        discountPercent: res.coupon.discountPercent,
-      });
-      setCouponInput('');
-      setCouponFeedback({
-        type: 'ok',
-        text: `Cupón ${res.coupon.code} activado (-${res.coupon.discountPercent}% de descuento).`,
-      });
-    } catch {
-      setCouponFeedback({
-        type: 'err',
-        text: 'No pudimos validar tu cupón en este momento.',
-      });
-    } finally {
-      setCouponBusy(false);
-    }
-  };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    void trackFunnelStepOncePerSession('payment', { source: 'landing' });
 
     const cleanName = buyerName.trim();
     const cleanEmail = buyerEmail.trim().toLowerCase();
@@ -556,7 +550,6 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
         email: cleanEmail,
         emailConfirm: cleanConfirm,
         termsAccepted: true,
-        couponCode: appliedCoupon?.code,
       });
       if (res.checkoutUrl) {
         window.location.href = res.checkoutUrl;
@@ -597,10 +590,7 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.05em] text-[var(--sec-text)]">
-                  Pago único ·{' '}
-                  {appliedCoupon
-                    ? `${formatClp(excelPriceCalc.finalClp)} CLP (-${appliedCoupon.discountPercent}%)`
-                    : priceLabel}
+                  Pago único · {priceLabel}
                 </p>
                 <h3
                   id="excel-checkout-title"
@@ -677,74 +667,6 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
                 />
               </div>
 
-              <div className="p-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                    <Tag className="w-3.5 h-3.5 text-[var(--accent-strong)]" />
-                    <span>¿Tienes un cupón de descuento?</span>
-                  </span>
-                  {appliedCoupon && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAppliedCoupon(null);
-                        setCouponFeedback(null);
-                      }}
-                      className="text-xs font-semibold text-[var(--danger-text)] hover:underline cursor-pointer"
-                    >
-                      Quitar
-                    </button>
-                  )}
-                </div>
-
-                {appliedCoupon ? (
-                  <div className="p-2.5 rounded-xl bg-[var(--pos-soft)] border border-[var(--pos-border)] flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-bold text-[var(--pos-text)]">
-                      {appliedCoupon.code} (-{appliedCoupon.discountPercent}%)
-                    </span>
-                    <span className="font-mono tabular-nums font-extrabold text-[var(--pos-text)]">
-                      <span className="line-through opacity-70 mr-1.5">
-                        {formatClp(excelBaseClp)}
-                      </span>
-                      {formatClp(excelPriceCalc.finalClp)}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value.toUpperCase());
-                        setCouponFeedback(null);
-                      }}
-                      placeholder="Código (15% o 50%)"
-                      className="boho-input flex-1 font-mono uppercase text-xs !py-2 !min-h-[38px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={couponBusy}
-                      onClick={() => void handleValidateModalCoupon()}
-                      className="min-h-[38px] px-4 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                    >
-                      {couponBusy ? 'Validando...' : 'Activar'}
-                    </button>
-                  </div>
-                )}
-
-                {couponFeedback && (
-                  <p
-                    className={`text-xs font-semibold ${
-                      couponFeedback.type === 'ok'
-                        ? 'text-[var(--pos-text)]'
-                        : 'text-[var(--danger-text)]'
-                    }`}
-                  >
-                    {couponFeedback.text}
-                  </p>
-                )}
-              </div>
-
               <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed">
                 <input
                   type="checkbox"
@@ -786,9 +708,7 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
                 <span>
                   {submitting
                     ? 'Preparando tu orden y Mercado Pago...'
-                    : appliedCoupon
-                      ? `Ir a pagar ${formatClp(excelPriceCalc.finalClp)} CLP en Mercado Pago`
-                      : `Ir a pagar ${priceLabel} en Mercado Pago`}
+                    : `Ir a pagar ${priceLabel} en Mercado Pago`}
                 </span>
               </button>
             </form>

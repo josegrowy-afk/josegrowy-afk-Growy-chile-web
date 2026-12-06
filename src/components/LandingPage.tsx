@@ -85,9 +85,13 @@ import {
   DoodleSparkleMotif,
   DoodleSproutMotif,
   EquilibrioProductIcon,
-  GrowyCharacterArtwork,
   GrowyLogoMark,
 } from './GrowyMotifs';
+import {
+  GROWY_GUIDE_MESSAGES,
+  GrowyGuideBubble,
+  GrowyMascot,
+} from './GrowyMascot';
 import { InstallAppGuideSection } from './InstallAppGuideSection';
 import {
   GROWY_EASE,
@@ -721,6 +725,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Globo guía de llegada cercano al acceso de la calculadora */}
+            <GrowyGuideBubble
+              message={GROWY_GUIDE_MESSAGES.arrival}
+              actionLabel="Probar calculadora"
+              actionHref="#punto-de-equilibrio"
+              tone="cream"
+              showMascot={false}
+              className="mt-4"
+            />
           </GlassCard>
         </section>
 
@@ -883,20 +897,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             >
               {/* Texto introductorio */}
               <div className="lg:col-span-5 space-y-5">
-                <span className="inline-flex items-center gap-2 growy-eyebrow-serif text-[15px] uppercase text-[var(--editorial-crimson)]">
-                  <PlayCircle className="w-4 h-4 shrink-0" />
-                  <span>Aprende con nosotros</span>
-                </span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2.5 min-w-0">
+                    <span className="inline-flex items-center gap-2 growy-eyebrow-serif text-[15px] uppercase text-[var(--editorial-crimson)]">
+                      <PlayCircle className="w-4 h-4 shrink-0" />
+                      <span>Aprende con nosotros</span>
+                    </span>
 
-                <div className="space-y-2.5">
-                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
-                    <EditorialText text="¿Qué es el punto de equilibrio? *En un minuto.*" />
-                  </h2>
-                  <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-                    Si recién estás conociendo Growy, parte por aquí. Te explicamos de forma simple y
-                    visual cómo saber cuánto debes vender para no perder dinero y empezar a ganar.
-                  </p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight leading-tight text-balance">
+                      <EditorialText text="¿Qué es el punto de equilibrio? *En un minuto.*" />
+                    </h2>
+                  </div>
+
+                  {/* Mascota oficial acompañando el video educativo de 1 minuto */}
+                  <GrowyMascot
+                    pose="gafas"
+                    size="sm"
+                    alt="Mascota de GROWy con gafas redondas lista para explicar en un minuto"
+                  />
                 </div>
+
+                <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
+                  Si recién estás conociendo Growy, parte por aquí. Te explicamos de forma simple y
+                  visual cómo saber cuánto debes vender para no perder dinero y empezar a ganar.
+                </p>
 
                 <ul className="space-y-2.5 text-xs sm:text-sm text-[var(--text-primary)]">
                   {[
@@ -1258,13 +1282,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 radiusTone="a"
                 className="p-6 sm:p-8 space-y-3"
               >
-                <div className="flex items-center gap-2.5 text-xs font-extrabold tracking-[0.04em] uppercase text-[var(--pos-text)]">
-                  <Lock className="w-4 h-4 shrink-0" />
-                  <span>Resguardo en Firebase · Sin acceso a tu banco</span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2 min-w-0">
+                    <div className="flex items-center gap-2.5 text-xs font-extrabold tracking-[0.04em] uppercase text-[var(--pos-text)]">
+                      <Lock className="w-4 h-4 shrink-0" />
+                      <span>Resguardo en Firebase · Sin acceso a tu banco</span>
+                    </div>
+                    <h3 className="font-display text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                      {lc.privacyTitle}
+                    </h3>
+                  </div>
+
+                  {/* Mascota oficial transmitiendo confianza en privacidad y soporte humano */}
+                  <GrowyMascot
+                    pose="gafas"
+                    size="sm"
+                    alt="Mascota de GROWy cuidando la privacidad de tus datos"
+                  />
                 </div>
-                <h3 className="font-display text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
-                  {lc.privacyTitle}
-                </h3>
                 <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                   {lc.privacyBody}
                 </p>
@@ -1508,6 +1543,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             eyebrow="Guías prácticas para pymes · Blog"
             title="Aprende en *simple* antes de decidir"
             subtitle="Lecturas cortas sobre costos, precios, IVA en Chile y flujo de caja escritas sin jerga."
+            rightSlot={
+              <GrowyMascot
+                pose="gafas"
+                size="sm"
+                alt="Mascota de GROWy con gafas lista para leer guías para pymes"
+                className="shrink-0"
+              />
+            }
           />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -1729,15 +1772,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   {contactFeedback && (
-                    <p
-                      className={`text-xs font-semibold p-3 rounded-2xl border border-[var(--ink-border)] ${
+                    <div
+                      role="status"
+                      className={`p-4 rounded-2xl border border-[var(--ink-border)] flex items-center gap-3.5 ${
                         contactFeedback.type === 'ok'
                           ? 'bg-[var(--pos-soft)] text-[var(--pos-text)]'
                           : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                       }`}
                     >
-                      {contactFeedback.text}
-                    </p>
+                      <GrowyMascot
+                        pose={contactFeedback.type === 'ok' ? 'feliz' : 'sorprendido'}
+                        size="xs"
+                        animate="pop"
+                        decorative
+                      />
+                      <div className="space-y-0.5 text-xs">
+                        <p className="font-bold">
+                          {contactFeedback.type === 'ok'
+                            ? GROWY_GUIDE_MESSAGES.success
+                            : contactFeedback.text}
+                        </p>
+                        {contactFeedback.type === 'ok' && (
+                          <p className="text-[var(--text-secondary)]">{contactFeedback.text}</p>
+                        )}
+                      </div>
+                    </div>
                   )}
 
                   <div>
@@ -1901,7 +1960,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 text-xs text-[var(--text-secondary)]">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <GrowyCharacterArtwork className="w-8 h-8 shrink-0 select-none" />
+              {/* Versión miniatura del personaje en el pie de página */}
+              <GrowyMascot
+                pose="mini"
+                size="xs"
+                medallion
+                animate="none"
+                className="!w-9 !h-9"
+              />
               <GrowyLogoMark size="sm" />
               <span className="hidden sm:inline opacity-75">· {config.contactEmail}</span>
             </div>

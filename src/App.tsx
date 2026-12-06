@@ -40,6 +40,7 @@ import { AdminView } from './components/AdminView';
 import { AuthModal, type EmailAuthSubmitPayload } from './components/AuthModal';
 import { BusinessSettingsView } from './components/BusinessSettingsView';
 import { EquilibrioProductIcon, GrowyCharacterArtwork, GrowyLogoMark } from './components/GrowyMotifs';
+import { GrowyMascot, GrowyNotFoundView } from './components/GrowyMascot';
 import { CraftEthnicCornerAccent, CraftPatternDivider, CraftStampBadge } from './components/CraftPatterns';
 import { CalculatorView } from './components/CalculatorView';
 import { CatalogAndCostsView, type CatalogSubTab } from './components/CatalogAndCostsView';
@@ -218,6 +219,18 @@ function AppContent() {
       return false;
     }
   });
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(() => {
+    try {
+      const normalized = window.location.pathname.replace(/\/+$/, '') || '/';
+      return (
+        normalized !== '/' &&
+        normalized !== '/index.html' &&
+        !normalized.startsWith('/__/')
+      );
+    } catch {
+      return false;
+    }
+  });
   const [openTicketsCount, setOpenTicketsCount] = useState(0);
   const [mpVerificationNotice, setMpVerificationNotice] = useState<string | null>(null);
   const [checkedMpPaymentId, setCheckedMpPaymentId] = useState<string | null>(null);
@@ -319,6 +332,14 @@ function AppContent() {
       path: currentPath(),
       isPageView: true,
     });
+    const initialSearch = typeof window !== 'undefined' ? window.location.search : '';
+    const initialSource =
+      initialSearch.includes('vista=') ||
+      initialSearch.includes('producto=') ||
+      (typeof window !== 'undefined' && window.location.pathname === '/')
+        ? 'landing'
+        : 'app';
+    void trackFunnelStepOncePerSession('visit', { source: initialSource });
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -948,6 +969,10 @@ function AppContent() {
 
   const handleCheckoutPersonalBudget = async () => {
     setPbCheckoutError(null);
+    void trackFunnelStepOncePerSession('payment', {
+      source: 'payment_view',
+      planType: 'monthly',
+    });
     if (!authUid || !profile) {
       handleOpenAuthModal();
       return;
@@ -1066,7 +1091,13 @@ function AppContent() {
             ) : (
               <button
                 type="button"
-                onClick={handleOpenAuthModal}
+                onClick={() => {
+                  void trackFunnelStepOncePerSession('payment', {
+                    source: 'payment_view',
+                    planType: 'monthly',
+                  });
+                  handleOpenAuthModal();
+                }}
                 style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
                 className="min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer shadow-xs"
               >
@@ -1079,13 +1110,17 @@ function AppContent() {
             <button
               type="button"
               onClick={() => {
+                void trackFunnelStepOncePerSession('payment', {
+                  source: 'payment_view',
+                  planType: 'monthly',
+                });
                 addItem('personal_budget');
                 openCart();
               }}
               className="min-h-[48px] px-5 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" />
-              <span>Agregar al carrito (usar cupón)</span>
+              <span>Agregar al carrito</span>
             </button>
 
             <button
@@ -1209,6 +1244,29 @@ function AppContent() {
     );
   }
 
+  // Ruta desconocida (404 amable con mascota sorprendida)
+  if (isNotFoundRoute) {
+    return (
+      <GrowyMotionRoot>
+        <div className="relative min-h-screen overflow-hidden">
+          <BackdropBlobs />
+          <div className="relative z-10">
+            <GrowyNotFoundView
+              onGoHome={() => {
+                try {
+                  window.history.replaceState({}, document.title, '/');
+                } catch {
+                  // Ignorar
+                }
+                setIsNotFoundRoute(false);
+              }}
+            />
+          </div>
+        </div>
+      </GrowyMotionRoot>
+    );
+  }
+
   // Estado inicial de carga Auth
   if (!authReady) {
     return (
@@ -1222,6 +1280,15 @@ function AppContent() {
             className="relative z-10 w-full max-w-sm"
           >
             <GlassCard className="p-6 sm:p-8 text-center space-y-3">
+              <GrowyMascot
+                pose="mini"
+                size="sm"
+                medallion
+                priority
+                animate="float"
+                alt="Mascota de GROWy preparando tu espacio"
+                className="mx-auto"
+              />
               <GrowyLogoMark size="lg" showSlogan className="mx-auto items-center" />
               <p className="text-sm text-[var(--text-secondary)]">
                 Preparando tu espacio financiero...
@@ -1437,6 +1504,15 @@ function AppContent() {
       <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden">
         <BackdropBlobs />
         <GlassCard className="relative z-10 w-full max-w-sm p-6 sm:p-8 text-center space-y-3">
+          <GrowyMascot
+            pose="mini"
+            size="sm"
+            medallion
+            priority
+            animate="float"
+            alt="Mascota de GROWy verificando tu acceso"
+            className="mx-auto"
+          />
           <GrowyLogoMark size="lg" showSlogan className="mx-auto items-center" />
           <p className="text-sm text-[var(--text-secondary)]">Verificando tu acceso...</p>
         </GlassCard>
@@ -1659,6 +1735,15 @@ function AppContent() {
       <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden">
         <BackdropBlobs />
         <GlassCard className="relative z-10 w-full max-w-sm p-6 sm:p-8 text-center space-y-3">
+          <GrowyMascot
+            pose="mini"
+            size="sm"
+            medallion
+            priority
+            animate="float"
+            alt="Mascota de GROWy sincronizando tus negocios"
+            className="mx-auto"
+          />
           <GrowyLogoMark size="lg" showSlogan className="mx-auto items-center" />
           <p className="text-sm text-[var(--text-secondary)]">
             Sincronizando tus negocios...

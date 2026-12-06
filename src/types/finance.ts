@@ -654,3 +654,70 @@ export interface AdminTrafficStats {
   generatedAt: string;
 }
 
+export type EquilibrioOrderStatus =
+  | 'pendiente'
+  | 'pagada'
+  | 'rechazada'
+  | 'reembolsada'
+  | 'error';
+
+export interface EquilibrioOrderRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  productCode: 'equilibrio' | 'personal_budget';
+  planType: PlanType;
+  billingDay?: BillingDay;
+  amountCLP: number;
+  couponCode?: string;
+  discountPercent?: DiscountPercent;
+  status: EquilibrioOrderStatus;
+  mpPaymentId?: string;
+  nextPaymentDueAt?: string;
+  lastError?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  paidAt?: string;
+}
+
+export interface SiteDailyStatRecord {
+  day: string;
+  views: number;
+  updatedAt?: unknown;
+}
+
+export interface GuideLeadRecord {
+  id: string;
+  email: string;
+  fixedCosts?: number;
+  variableCost?: number;
+  unitPrice?: number;
+  breakEvenUnits?: number;
+  consentAccepted: boolean;
+  source?: string;
+  createdAt?: unknown;
+}
+
+export interface AdminRealDatabaseCounts {
+  usersTotal: number;
+  funnelVisit: number;
+  funnelLogin: number;
+  funnelOnboarding: number;
+  funnelFirstCalculation: number;
+  funnelPayment: number;
+  equilibrioOrdersTotal: number;
+  equilibrioOrdersPending: number;
+  equilibrioOrdersPaid: number;
+  cartOrdersTotal: number;
+  cartOrdersPending: number;
+  cartOrdersPaid: number;
+  excelOrdersTotal: number;
+  excelOrdersPending: number;
+  excelOrdersPaid: number;
+  excelOrdersDelivered: number;
+  guideLeadsTotal: number;
+  fetchedAt: string;
+}
+
+

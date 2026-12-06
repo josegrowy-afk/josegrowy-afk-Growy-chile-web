@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
   Eye,
@@ -22,9 +23,12 @@ import {
   RefreshCw,
   Search,
   Shield,
+  ShoppingBag,
   TicketPercent,
   Trash2,
   UserCheck,
+  UserPlus,
+  Users,
   Wallet,
 } from 'lucide-react';
 import {
@@ -36,7 +40,14 @@ import {
 } from '../finance/subscription';
 import { calculatePlanComparisonFromConfig } from '../finance/phase1Insights';
 import { escapeCsvCell } from '../finance/phase3Insights';
-import { computeFunnelSummary, sanitizeWhatsappUrl } from '../finance/phase4Marketing';
+import {
+  computeCheckoutIntentOverview,
+  computeFunnelSummary,
+  computeFunnelWindowStats,
+  computeSiteDailyStatsSummary,
+  computeUserRegistrationStats,
+  sanitizeWhatsappUrl,
+} from '../finance/phase4Marketing';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_LANDING_CONTENT,
@@ -59,31 +70,41 @@ import {
   adminUpdateSupportTicket,
   adminUpdateUserAccess,
   ensureAdminSeedDefaults,
+  fetchAdminRealDatabaseCounts,
   fetchAdminTrafficStats,
   subscribeAccessCodesAdmin,
   subscribeAllFaqsAdmin,
   subscribeAllTicketsAdmin,
   subscribeAllUsersAdmin,
   subscribeAdminLogs,
+  subscribeCartOrdersAdmin,
   subscribeDiscountCouponsAdmin,
+  subscribeEquilibrioOrdersAdmin,
   subscribeExcelOrdersAdmin,
   subscribeFunnelEventsAdmin,
+  subscribeGuideLeadsAdmin,
+  subscribeSiteDailyStatsAdmin,
 } from '../firebase/services';
 import type {
   AccessCode,
   AccessStatus,
   AdminLogEntry,
+  AdminRealDatabaseCounts,
   AdminTrafficStats,
   AppConfig,
+  CartOrderRecord,
   DiscountCoupon,
   DiscountPercent,
+  EquilibrioOrderRecord,
   ExcelOrderRecord,
   ExcelOrderStatus,
   FaqCategory,
   FaqItem,
   FunnelEventRecord,
+  GuideLeadRecord,
   LandingContentConfig,
   PaymentStatus,
+  SiteDailyStatRecord,
   SupportTicket,
   TestimonialItem,
   TicketStatus,
@@ -156,6 +177,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
   const [funnelEvents, setFunnelEvents] = useState<FunnelEventRecord[]>([]);
   const [excelOrders, setExcelOrders] = useState<ExcelOrderRecord[]>([]);
+  const [equilibrioOrders, setEquilibrioOrders] = useState<EquilibrioOrderRecord[]>([]);
+  const [cartOrders, setCartOrders] = useState<CartOrderRecord[]>([]);
+  const [siteDailyStats, setSiteDailyStats] = useState<SiteDailyStatRecord[]>([]);
+  const [guideLeads, setGuideLeads] = useState<GuideLeadRecord[]>([]);
+  const [realCounts, setRealCounts] = useState<AdminRealDatabaseCounts | null>(null);
+  const [intentFilter, setIntentFilter] = useState<'all' | 'near_purchase' | 'completed'>('all');
   const [trafficStats, setTrafficStats] = useState<AdminTrafficStats | null>(null);
   const [trafficLoading, setTrafficLoading] = useState(true);
   const [trafficError, setTrafficError] = useState<string | null>(null);
@@ -301,12 +328,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setTrafficLoading(true);
     setTrafficError(null);
     try {
-      const data = await fetchAdminTrafficStats();
-      setTrafficStats(data);
-    } catch (err) {
-      setTrafficError(
-        err instanceof Error ? err.message : 'No pudimos cargar las visitas en este momento.'
-      );
+      const [data, counts] = await Promise.all([
+        fetchAdminTrafficStats().catch((err) => {
+          setTrafficError(
+            err instanceof Error ? err.message : 'No pudimos cargar las visitas en este momento.'
+          );
+          return null;
+        }),
+        fetchAdminRealDatabaseCounts().catch(() => null),
+      ]);
+      if (data) setTrafficStats(data);
+      if (counts) setRealCounts(counts);
     } finally {
       setTrafficLoading(false);
     }
@@ -323,6 +355,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
       subscribeAdminLogs(setLogs),
       subscribeFunnelEventsAdmin(setFunnelEvents),
       subscribeExcelOrdersAdmin(setExcelOrders),
+      subscribeEquilibrioOrdersAdmin(setEquilibrioOrders),
+      subscribeCartOrdersAdmin(setCartOrders),
+      subscribeSiteDailyStatsAdmin(setSiteDailyStats),
+      subscribeGuideLeadsAdmin(setGuideLeads),
     ];
     void loadTrafficStats();
     const pollId = window.setInterval(() => {
@@ -342,6 +378,87 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const funnelSummary = useMemo(() => computeFunnelSummary(funnelEvents), [funnelEvents]);
+  const funnelWindow = useMemo(() => computeFunnelWindowStats(funnelEvents), [funnelEvents]);
+  const registrationStats = useMemo(() => computeUserRegistrationStats(users), [users]);
+  const siteDailySummary = useMemo(
+    () => computeSiteDailyStatsSummary(siteDailyStats),
+    [siteDailyStats]
+  );
+  const checkoutIntent = useMemo(
+    () =>
+      computeCheckoutIntentOverview({
+        users,
+        equilibrioOrders,
+        cartOrders,
+        excelOrders,
+        guideLeads,
+      }),
+    [users, equilibrioOrders, cartOrders, excelOrders, guideLeads]
+  );
+
+  // Combinar métricas en vivo del servidor con datos persistentes directos de Firestore
+  const effectiveTraffic = useMemo<AdminTrafficStats | null>(() => {
+    if (!trafficStats && !siteDailySummary.hasAnyData) return null;
+    const useFirestoreClient =
+      siteDailySummary.hasAnyData &&
+      (!trafficStats ||
+        trafficStats.persistenceMode !== 'firestore' ||
+        siteDailySummary.views90d >= trafficStats.views90d);
+
+    if (useFirestoreClient) {
+      return {
+        activeNow: trafficStats?.activeNow ?? 0,
+        activeWindowSeconds: trafficStats?.activeWindowSeconds ?? 90,
+        viewsToday: Math.max(siteDailySummary.viewsToday, trafficStats?.viewsToday ?? 0),
+        views15d: Math.max(siteDailySummary.views15d, trafficStats?.views15d ?? 0),
+        views30d: Math.max(siteDailySummary.views30d, trafficStats?.views30d ?? 0),
+        views90d: Math.max(siteDailySummary.views90d, trafficStats?.views90d ?? 0),
+        dailySeries:
+          siteDailySummary.views30d >= (trafficStats?.views30d ?? 0)
+            ? siteDailySummary.dailySeries
+            : trafficStats?.dailySeries ?? siteDailySummary.dailySeries,
+        persistenceMode: 'firestore',
+        generatedAt: trafficStats?.generatedAt ?? new Date().toISOString(),
+      };
+    }
+
+    return trafficStats;
+  }, [trafficStats, siteDailySummary]);
+
+  const totalRegisteredReal = Math.max(
+    realCounts?.usersTotal ?? 0,
+    registrationStats.total
+  );
+  const totalSiteVisitsReal = Math.max(
+    realCounts?.funnelVisit ?? 0,
+    funnelWindow.visitUniqueSessionsLoaded
+  );
+  const totalNearPurchaseFunnelReal = Math.max(
+    realCounts?.funnelPayment ?? 0,
+    funnelWindow.paymentUniqueSessionsLoaded
+  );
+  const totalNearPurchaseOrdersReal = Math.max(
+    (realCounts?.equilibrioOrdersPending ?? 0) +
+      (realCounts?.cartOrdersPending ?? 0) +
+      (realCounts?.excelOrdersPending ?? 0),
+    checkoutIntent.nearPurchaseOrders
+  );
+  const totalCompletedOrdersReal = Math.max(
+    (realCounts?.equilibrioOrdersPaid ?? 0) +
+      (realCounts?.cartOrdersPaid ?? 0) +
+      (realCounts?.excelOrdersPaid ?? 0) +
+      (realCounts?.excelOrdersDelivered ?? 0),
+    checkoutIntent.completedOrders
+  );
+  const totalGuideLeadsReal = Math.max(
+    realCounts?.guideLeadsTotal ?? 0,
+    checkoutIntent.guideLeadsCount
+  );
+
+  const filteredCheckoutAttempts = useMemo(() => {
+    if (intentFilter === 'all') return checkoutIntent.recentAttempts;
+    return checkoutIntent.recentAttempts.filter((a) => a.category === intentFilter);
+  }, [checkoutIntent.recentAttempts, intentFilter]);
 
   const stats = useMemo(() => {
     const active = users.filter((u) => u.accessStatus === 'active').length;
@@ -910,47 +1027,313 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </SolidCard>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-[28px] p-5 bg-[var(--sec-soft)] border border-[var(--sec-border)]">
-              <p className="text-xs font-semibold text-[var(--sec-muted)]">
-                Total usuarios
-              </p>
-              <p className="font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)] mt-1">
-                {stats.totalUsers}
-              </p>
+          {/* INDICADORES REALES: REGISTROS, VISUALIZACIONES E INTENCIÓN DE COMPRA */}
+          <SolidCard as="section" className="p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Users className="w-5 h-5 text-[var(--sec-text)] shrink-0" />
+                <SectionTitle
+                  as="h2"
+                  size="sm"
+                  title="Números *reales* de tu negocio"
+                  subtitle="Conteos directos desde Firestore sin datos estimados ni simulados."
+                />
+              </div>
+              <button
+                type="button"
+                disabled={trafficLoading}
+                onClick={() => void loadTrafficStats()}
+                className="min-h-[36px] px-3.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] hover:bg-[var(--bg-soft)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${trafficLoading ? 'animate-spin' : ''}`} />
+                <span>{trafficLoading ? 'Actualizando...' : 'Actualizar datos'}</span>
+              </button>
             </div>
-            <div className="rounded-[28px] p-5 bg-[var(--pos-soft)] border border-[var(--pos-border)]">
-              <p className="text-xs font-semibold text-[var(--pos-muted)]">
-                Accesos activos
-              </p>
-              <p className="font-mono tabular-nums text-3xl font-bold text-[var(--pos-text)] mt-1">
-                {stats.active}
-              </p>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* 1. PERSONAS REGISTRADAS */}
+              <div className="rounded-[24px] p-5 bg-[var(--sec-soft)] border border-[var(--sec-border)] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.04em] text-[var(--sec-text)]">
+                    1. Personas registradas
+                  </p>
+                  <UserPlus className="w-4 h-4 text-[var(--sec-text)] shrink-0" />
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <p className="font-mono tabular-nums text-4xl font-extrabold text-[var(--text-primary)]">
+                    {totalRegisteredReal.toLocaleString('es-CL')}
+                  </p>
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    cuentas totales
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--text-secondary)] space-y-1 pt-2 border-t border-[var(--sec-border)]/60">
+                  <p>
+                    <strong className="text-[var(--text-primary)]">
+                      {registrationStats.customers}
+                    </strong>{' '}
+                    clientes ({registrationStats.activeCustomers} activos ·{' '}
+                    <strong className="text-[var(--warn-text)]">
+                      {registrationStats.pendingPaymentAccounts} sin pagar
+                    </strong>
+                    {registrationStats.revoked > 0
+                      ? ` · ${registrationStats.revoked} suspendidos`
+                      : ''}
+                    ) + {registrationStats.admins} admin
+                  </p>
+                  <p className="font-mono tabular-nums text-[11px]">
+                    Hoy: <strong>{registrationStats.registeredToday}</strong> · 7d:{' '}
+                    <strong>{registrationStats.registeredLast7d}</strong> · 30d:{' '}
+                    <strong>{registrationStats.registeredLast30d}</strong>
+                  </p>
+                  <p className="text-[11px]">
+                    Dejaron correo en calculadora gratis:{' '}
+                    <strong className="font-mono tabular-nums text-[var(--text-primary)]">
+                      {totalGuideLeadsReal.toLocaleString('es-CL')}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              {/* 2. INGRESOS Y VISUALIZACIONES AL SITIO */}
+              <div className="rounded-[24px] p-5 bg-[var(--pos-soft)] border border-[var(--pos-border)] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.04em] text-[var(--pos-text)]">
+                    2. Ingresos al sitio
+                  </p>
+                  <Eye className="w-4 h-4 text-[var(--pos-text)] shrink-0" />
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <p className="font-mono tabular-nums text-4xl font-extrabold text-[var(--pos-text)]">
+                    {totalSiteVisitsReal.toLocaleString('es-CL')}
+                  </p>
+                  <span className="text-xs font-semibold text-[var(--pos-muted)]">
+                    sesiones registradas
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--pos-muted)] space-y-1 pt-2 border-t border-[var(--pos-border)]/60">
+                  <p className="font-mono tabular-nums">
+                    Sesiones hoy: <strong className="text-[var(--text-primary)]">{funnelWindow.visitsToday}</strong> ·
+                    Últ. 30 días: <strong className="text-[var(--text-primary)]">{funnelWindow.visits30d}</strong>
+                  </p>
+                  <p className="font-mono tabular-nums text-[11px]">
+                    Vistas servidor/Firestore — Hoy:{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      {(effectiveTraffic?.viewsToday ?? 0).toLocaleString('es-CL')}
+                    </strong>{' '}
+                    · 30d:{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      {(effectiveTraffic?.views30d ?? 0).toLocaleString('es-CL')}
+                    </strong>{' '}
+                    · 90d:{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      {(effectiveTraffic?.views90d ?? 0).toLocaleString('es-CL')}
+                    </strong>
+                  </p>
+                  <p className="text-[11px]">
+                    En la página ahora:{' '}
+                    <strong className="font-mono tabular-nums text-[var(--pos-text)]">
+                      {effectiveTraffic?.activeNow ?? 0}
+                    </strong>{' '}
+                    ({effectiveTraffic?.persistenceMode === 'firestore' ? 'Firestore activo' : 'solo memoria servidor'})
+                  </p>
+                </div>
+              </div>
+
+              {/* 3. A PUNTO DE COMPRAR */}
+              <div className="rounded-[24px] p-5 bg-[var(--warn-soft)] border border-[var(--warn-border)] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.04em] text-[var(--warn-text)]">
+                    3. A punto de comprar
+                  </p>
+                  <ShoppingBag className="w-4 h-4 text-[var(--warn-text)] shrink-0" />
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <p className="font-mono tabular-nums text-4xl font-extrabold text-[var(--warn-text)]">
+                    {totalNearPurchaseFunnelReal.toLocaleString('es-CL')}
+                  </p>
+                  <span className="text-xs font-semibold text-[var(--warn-muted)]">
+                    intentos de pago/carrito
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--warn-muted)] space-y-1 pt-2 border-t border-[var(--warn-border)]/60">
+                  <p>
+                    Órdenes MP abiertas sin completar:{' '}
+                    <strong className="font-mono tabular-nums text-[var(--text-primary)]">
+                      {totalNearPurchaseOrdersReal}
+                    </strong>{' '}
+                    ({checkoutIntent.pendingOrders} pendientes · {checkoutIntent.failedOrErroredOrders} rechazadas/error)
+                  </p>
+                  <p>
+                    Cuentas creadas sin pagar aún:{' '}
+                    {checkoutIntent.pendingCheckoutUsers > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserFilter('pending');
+                          setSection('users');
+                        }}
+                        className="font-mono tabular-nums font-bold text-[var(--text-primary)] underline cursor-pointer"
+                      >
+                        {checkoutIntent.pendingCheckoutUsers} (ver)
+                      </button>
+                    ) : (
+                      <strong className="font-mono tabular-nums text-[var(--text-primary)]">
+                        0
+                      </strong>
+                    )}
+                  </p>
+                  <p className="text-[11px]">
+                    Compras pagadas/entregadas:{' '}
+                    <strong className="font-mono tabular-nums text-[var(--pos-text)]">
+                      {totalCompletedOrdersReal}
+                    </strong>{' '}
+                    · Hoy intentos embudo: <strong className="font-mono tabular-nums">{funnelWindow.paymentToday}</strong>
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="rounded-[28px] p-5 bg-[var(--warn-soft)] border border-[var(--warn-border)]">
-              <p className="text-xs font-semibold text-[var(--warn-muted)]">
-                Pendientes de pago
-              </p>
-              <p className="font-mono tabular-nums text-3xl font-bold text-[var(--warn-text)] mt-1">
-                {stats.pending}
-              </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+              <div className="rounded-[20px] p-3.5 bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
+                <p className="text-[11px] font-semibold text-[var(--text-secondary)]">Equilibrio activos</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-[var(--pos-text)] mt-0.5">
+                  {registrationStats.activeCustomers}
+                </p>
+              </div>
+              <div className="rounded-[20px] p-3.5 bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
+                <p className="text-[11px] font-semibold text-[var(--text-secondary)]">Presupuesto Personal</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-[var(--text-primary)] mt-0.5">
+                  {registrationStats.personalBudgetActive}{' '}
+                  <span className="text-[11px] font-normal text-[var(--text-secondary)]">
+                    act. ({registrationStats.personalBudgetPending} pend.)
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-[20px] p-3.5 bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
+                <p className="text-[11px] font-semibold text-[var(--text-secondary)]">Códigos sin usar</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-[var(--text-primary)] mt-0.5">
+                  {stats.unusedCodes}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSection('tickets')}
+                className="text-left rounded-[20px] p-3.5 bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                <p className="text-[11px] font-semibold text-[var(--accent-soft-muted)]">
+                  Soporte abierto
+                </p>
+                <p className="font-mono tabular-nums text-xl font-bold text-[var(--accent-strong)] mt-0.5">
+                  {stats.openTickets}{' '}
+                  <span className="text-[11px] font-normal">
+                    ({stats.openProblems} prob. · {stats.openDoubts} dudas)
+                  </span>
+                </p>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setSection('tickets')}
-              className="text-left rounded-[28px] p-5 bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] hover:opacity-95 transition-opacity cursor-pointer"
-            >
-              <p className="text-xs font-semibold text-[var(--accent-soft-muted)]">
-                Reportes, dudas y sugerencias
+          </SolidCard>
+
+          {/* DETALLE DE QUIÉNES ESTUVIERON A PUNTO DE COMPRAR (ÓRDENES REALES + CUENTAS PENDIENTES) */}
+          <SolidCard as="section" className="p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-5 h-5 text-[var(--warn-text)] shrink-0" />
+                <SectionTitle
+                  as="h2"
+                  size="sm"
+                  title="Detalle de *intentos de compra* y cuentas sin pagar"
+                  subtitle="Órdenes reales iniciadas en Mercado Pago (Equilibrio, Presupuesto Personal, Carrito y Excel) y cuentas verificadas pendientes."
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `Todas (${checkoutIntent.recentAttempts.length})` },
+                    { id: 'near_purchase', label: `A punto de comprar (${checkoutIntent.nearPurchaseOrders})` },
+                    { id: 'completed', label: `Pagadas (${checkoutIntent.completedOrders})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setIntentFilter(tab.id)}
+                    style={
+                      intentFilter === tab.id
+                        ? { backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }
+                        : undefined
+                    }
+                    className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                      intentFilter === tab.id
+                        ? 'border-transparent'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredCheckoutAttempts.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] p-4 rounded-[20px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
+                No hay órdenes registradas en esta categoría todavía. Cada vez que una persona inicie un pago hacia Mercado Pago (Equilibrio, Presupuesto Personal, Carrito o Excel) quedará registrada aquí con su estado real.
               </p>
-              <p className="font-mono tabular-nums text-3xl font-bold text-[var(--accent-strong)] mt-1">
-                {stats.openTickets}
-              </p>
-              <p className="text-[11px] text-[var(--accent-soft-muted)] mt-1">
-                {stats.openProblems} problemas · {stats.openDoubts} dudas · {stats.openSuggestions} sugerencias
-              </p>
-            </button>
-          </div>
+            ) : (
+              <div className="overflow-x-auto rounded-[20px] border border-[var(--border-hairline)]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[var(--bg-soft-alt)] border-b border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                      <th className="py-2.5 px-3 font-bold">Fecha</th>
+                      <th className="py-2.5 px-3 font-bold">Persona / Correo</th>
+                      <th className="py-2.5 px-3 font-bold">Producto</th>
+                      <th className="py-2.5 px-3 font-bold text-right">Monto</th>
+                      <th className="py-2.5 px-3 font-bold">Estado real</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    {filteredCheckoutAttempts.slice(0, 25).map((attempt) => {
+                      const badgeCls =
+                        attempt.category === 'completed'
+                          ? 'bg-[var(--pos-soft)] text-[var(--pos-text)] border-[var(--pos-border)]'
+                          : attempt.category === 'near_purchase'
+                            ? 'bg-[var(--warn-soft)] text-[var(--warn-text)] border-[var(--warn-border)]'
+                            : 'bg-[var(--bg-soft-alt)] text-[var(--text-secondary)] border-[var(--border-hairline)]';
+                      return (
+                        <tr key={`${attempt.sourceCollection}-${attempt.id}`} className="hover:bg-[var(--bg-soft-alt)]/60">
+                          <td className="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap text-[var(--text-secondary)]">
+                            {formatOrderTimestamp(attempt.createdAtRaw)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-semibold text-[var(--text-primary)]">{attempt.buyerName}</p>
+                            {attempt.buyerEmail && (
+                              <p className="text-[11px] text-[var(--text-secondary)]">{attempt.buyerEmail}</p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-semibold text-[var(--text-primary)]">{attempt.productLabel}</p>
+                            {attempt.detail && (
+                              <p className="text-[11px] text-[var(--text-secondary)] truncate max-w-[220px]">
+                                {attempt.detail}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[var(--text-primary)] whitespace-nowrap">
+                            ${attempt.amountCLP.toLocaleString('es-CL')}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badgeCls}`}>
+                              {attempt.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </SolidCard>
 
           {/* ESTADÍSTICAS EN VIVO Y VISUALIZACIONES HISTÓRICAS (SOLO ADMIN) */}
           <SolidCard as="section" className="p-6 space-y-5">
@@ -965,11 +1348,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {trafficStats && (
+                {effectiveTraffic && (
                   <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    {trafficStats.persistenceMode === 'firestore'
+                    {effectiveTraffic.persistenceMode === 'firestore'
                       ? 'Historial guardado en Firestore'
-                      : 'Registro activo en memoria del servidor'}
+                      : 'Registro activo en memoria del servidor (se reinicia con cada deploy)'}
                   </span>
                 )}
                 <button
@@ -984,11 +1367,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
             </div>
 
-            {trafficError && !trafficStats ? (
+            {trafficError && !effectiveTraffic ? (
               <p className="text-xs font-semibold p-3.5 rounded-[18px] bg-[var(--danger-soft)] text-[var(--danger-text)] border border-[var(--danger-border)]">
                 {trafficError}
               </p>
-            ) : !trafficStats ? (
+            ) : !effectiveTraffic ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[0, 1, 2, 3].map((idx) => (
                   <div
@@ -1011,10 +1394,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       />
                     </div>
                     <p className="font-mono tabular-nums text-3xl font-bold text-[var(--pos-text)] mt-1">
-                      {trafficStats.activeNow.toLocaleString('es-CL')}
+                      {effectiveTraffic.activeNow.toLocaleString('es-CL')}
                     </p>
                     <p className="text-[11px] text-[var(--pos-muted)] mt-1">
-                      activas últimos {trafficStats.activeWindowSeconds} s
+                      activas últimos {effectiveTraffic.activeWindowSeconds} s
                     </p>
                   </div>
 
@@ -1023,7 +1406,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       Últimos 15 días
                     </p>
                     <p className="font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)] mt-1">
-                      {trafficStats.views15d.toLocaleString('es-CL')}
+                      {effectiveTraffic.views15d.toLocaleString('es-CL')}
                     </p>
                     <p className="text-[11px] text-[var(--text-secondary)] mt-1">
                       visualizaciones de página
@@ -1035,7 +1418,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       Últimos 30 días
                     </p>
                     <p className="font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)] mt-1">
-                      {trafficStats.views30d.toLocaleString('es-CL')}
+                      {effectiveTraffic.views30d.toLocaleString('es-CL')}
                     </p>
                     <p className="text-[11px] text-[var(--text-secondary)] mt-1">
                       visualizaciones de página
@@ -1047,7 +1430,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       Últimos 3 meses (90 días)
                     </p>
                     <p className="font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)] mt-1">
-                      {trafficStats.views90d.toLocaleString('es-CL')}
+                      {effectiveTraffic.views90d.toLocaleString('es-CL')}
                     </p>
                     <p className="text-[11px] text-[var(--text-secondary)] mt-1">
                       visualizaciones de página
@@ -1055,7 +1438,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </div>
                 </div>
 
-                {trafficStats.dailySeries.length > 0 && (
+                {effectiveTraffic.dailySeries.length > 0 && (
                   <div className="p-4 rounded-[20px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
@@ -1065,7 +1448,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <span className="font-mono tabular-nums text-[var(--text-secondary)]">
                         Hoy:{' '}
                         <strong className="text-[var(--text-primary)]">
-                          {trafficStats.viewsToday.toLocaleString('es-CL')}
+                          {effectiveTraffic.viewsToday.toLocaleString('es-CL')}
                         </strong>{' '}
                         vistas
                       </span>
@@ -1074,7 +1457,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     {(() => {
                       const maxViews = Math.max(
                         1,
-                        ...trafficStats.dailySeries.map((item) => item.views)
+                        ...effectiveTraffic.dailySeries.map((item) => item.views)
                       );
                       return (
                         <div className="space-y-1.5">
@@ -1083,12 +1466,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             role="img"
                             aria-label="Gráfico de visualizaciones diarias de los últimos 30 días"
                           >
-                            {trafficStats.dailySeries.map((entry, idx) => {
+                            {effectiveTraffic.dailySeries.map((entry, idx) => {
                               const heightPct =
                                 entry.views > 0
                                   ? Math.max(12, Math.round((entry.views / maxViews) * 100))
                                   : 4;
-                              const isToday = idx === trafficStats.dailySeries.length - 1;
+                              const isToday = idx === effectiveTraffic.dailySeries.length - 1;
                               return (
                                 <div
                                   key={entry.day}
@@ -1110,15 +1493,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             })}
                           </div>
                           <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-[var(--text-secondary)]">
-                            <span>{trafficStats.dailySeries[0]?.day}</span>
+                            <span>{effectiveTraffic.dailySeries[0]?.day}</span>
                             <span>
                               {
-                                trafficStats.dailySeries[
-                                  Math.floor(trafficStats.dailySeries.length / 2)
+                                effectiveTraffic.dailySeries[
+                                  Math.floor(effectiveTraffic.dailySeries.length / 2)
                                 ]?.day
                               }
                             </span>
-                            <span>Hoy ({trafficStats.dailySeries[trafficStats.dailySeries.length - 1]?.day})</span>
+                            <span>Hoy ({effectiveTraffic.dailySeries[effectiveTraffic.dailySeries.length - 1]?.day})</span>
                           </div>
                         </div>
                       );
@@ -1136,35 +1519,50 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <SectionTitle
                   as="h2"
                   size="sm"
-                  title="Embudo de *conversión* (últimos eventos)"
-                  subtitle="Métricas anónimas por sesión (sin cookies ni datos personales)."
+                  title="Embudo de *conversión* real"
+                  subtitle="Totales históricos exactos en Firestore más desglose por sesión reciente (hasta 2.000 eventos)."
                 />
               </div>
               <div className="text-right font-mono tabular-nums text-xs text-[var(--text-secondary)]">
                 <span className="font-bold text-[var(--text-primary)]">
                   {funnelSummary.uniqueSessions}
                 </span>{' '}
-                sesiones ·{' '}
+                sesiones recientes ·{' '}
                 <span className="font-bold text-[var(--text-primary)]">
                   {funnelSummary.totalEvents}
                 </span>{' '}
-                eventos
+                eventos cargados
               </div>
             </div>
 
-            {funnelSummary.totalEvents === 0 ? (
+            {funnelSummary.totalEvents === 0 && !realCounts ? (
               <p className="text-xs text-[var(--text-secondary)] p-4 rounded-[20px] bg-[var(--bg-soft-alt)] border border-[var(--border-hairline)]">
                 Aún no hay eventos registrados en el embudo. Se irán guardando cuando alguien visite
-                la portada, inicie sesión, complete el tour, haga su primer cálculo o inicie un pago.
+                el sitio, inicie sesión, complete el tour, haga su primer cálculo o inicie un pago.
               </p>
             ) : (
               <div className="space-y-2.5">
                 {funnelSummary.steps.map((step, idx) => {
-                  const maxSessions = Math.max(
+                  const exactAllTimeCount =
+                    step.step === 'visit'
+                      ? Math.max(realCounts?.funnelVisit ?? 0, step.count)
+                      : step.step === 'login'
+                        ? Math.max(realCounts?.funnelLogin ?? 0, step.count)
+                        : step.step === 'onboarding'
+                          ? Math.max(realCounts?.funnelOnboarding ?? 0, step.count)
+                          : step.step === 'first_calculation'
+                            ? Math.max(realCounts?.funnelFirstCalculation ?? 0, step.count)
+                            : Math.max(realCounts?.funnelPayment ?? 0, step.count);
+
+                  const maxAllTime = Math.max(
                     1,
-                    ...funnelSummary.steps.map((s) => s.uniqueSessions)
+                    realCounts?.funnelVisit ?? 0,
+                    ...funnelSummary.steps.map((s) => s.count)
                   );
-                  const widthPct = Math.max(4, Math.round((step.uniqueSessions / maxSessions) * 100));
+                  const widthPct = Math.max(
+                    exactAllTimeCount === 0 ? 0 : 4,
+                    Math.round((exactAllTimeCount / maxAllTime) * 100)
+                  );
                   return (
                     <div
                       key={step.step}
@@ -1175,10 +1573,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           {idx + 1}. {step.label}
                         </span>
                         <span className="font-mono tabular-nums text-[var(--text-secondary)]">
+                          Total histórico:{' '}
+                          <strong className="text-[var(--text-primary)]">
+                            {exactAllTimeCount.toLocaleString('es-CL')}
+                          </strong>{' '}
+                          · Sesiones recientes:{' '}
                           <strong className="text-[var(--text-primary)]">
                             {step.uniqueSessions}
                           </strong>{' '}
-                          sesiones ({step.count} ev.) ·{' '}
+                          ·{' '}
                           <span className="text-[var(--pos-text)] font-semibold">
                             {step.conversionFromVisitPct}% vs visita
                           </span>
@@ -1188,7 +1591,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <div className="h-2 rounded-full bg-[var(--bg-surface)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[var(--accent-strong)] transition-all"
-                          style={{ width: `${step.uniqueSessions === 0 ? 0 : widthPct}%` }}
+                          style={{ width: `${widthPct}%` }}
                         />
                       </div>
                     </div>
@@ -1205,15 +1608,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
               title="Registros *recientes*"
             />
             <div className="divide-y divide-[var(--border-hairline)]">
-              {users.slice(0, 8).map((u) => (
+              {users.slice(0, 12).map((u) => (
                 <div key={u.uid} className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
                     <p className="font-semibold">{u.displayName}</p>
                     <p className="text-xs text-[var(--text-secondary)]">{u.email}</p>
                   </div>
-                  <p className="text-xs font-mono">
-                    {u.role} · {u.accessStatus} · {u.paymentStatus}
-                  </p>
+                  <div className="text-right">
+                    <p className="text-xs font-mono">
+                      {u.role} · {u.accessStatus} · {u.paymentStatus}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] font-mono">
+                      Registrado: {formatOrderTimestamp(u.createdAt)}
+                    </p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1559,7 +1967,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 as="h2"
                 size="sm"
                 title="Crear *cupón* de descuento"
-                subtitle="Configura cupones de 50% o 15% para activar al momento de comprar en el carrito o checkout."
+                subtitle="Configuración interna de cupones de 50% o 15% (solo visible y administrable por el administrador)."
               />
 
               <div>

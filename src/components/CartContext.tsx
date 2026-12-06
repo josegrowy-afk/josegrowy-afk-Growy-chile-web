@@ -1,15 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { CartItemId, DiscountPercent } from '../types/finance';
-
-export interface AppliedCartCoupon {
-  code: string;
-  discountPercent: DiscountPercent;
-  note?: string;
-}
+import type { CartItemId } from '../types/finance';
 
 interface CartContextValue {
   items: CartItemId[];
-  appliedCoupon: AppliedCartCoupon | null;
   isOpen: boolean;
   itemCount: number;
   addItem: (itemId: CartItemId) => void;
@@ -18,11 +11,9 @@ interface CartContextValue {
   openCart: () => void;
   closeCart: () => void;
   toggleCart: () => void;
-  setAppliedCoupon: (coupon: AppliedCartCoupon | null) => void;
 }
 
 const CART_ITEMS_STORAGE_KEY = 'growy_cart_v1';
-const CART_COUPON_STORAGE_KEY = 'growy_cart_coupon_v1';
 const VALID_CART_ITEMS = new Set<CartItemId>([
   'equilibrio_monthly',
   'equilibrio_annual',
@@ -51,35 +42,10 @@ function readInitialCartItems(): CartItemId[] {
   }
 }
 
-function readInitialCartCoupon(): AppliedCartCoupon | null {
-  try {
-    const raw = localStorage.getItem(CART_COUPON_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AppliedCartCoupon>;
-    if (
-      typeof parsed?.code === 'string' &&
-      parsed.code.trim().length >= 3 &&
-      (parsed.discountPercent === 15 || parsed.discountPercent === 50)
-    ) {
-      return {
-        code: parsed.code.trim().toUpperCase(),
-        discountPercent: parsed.discountPercent,
-        note: typeof parsed.note === 'string' ? parsed.note : undefined,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 const CartContext = createContext<CartContextValue | null>(null);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<CartItemId[]>(readInitialCartItems);
-  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCartCoupon | null>(
-    readInitialCartCoupon
-  );
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -89,18 +55,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ignorar si storage no está disponible
     }
   }, [items]);
-
-  useEffect(() => {
-    try {
-      if (appliedCoupon) {
-        localStorage.setItem(CART_COUPON_STORAGE_KEY, JSON.stringify(appliedCoupon));
-      } else {
-        localStorage.removeItem(CART_COUPON_STORAGE_KEY);
-      }
-    } catch {
-      // Ignorar si storage no está disponible
-    }
-  }, [appliedCoupon]);
 
   const addItem = useCallback((itemId: CartItemId) => {
     setItems((prev) => {
@@ -127,7 +81,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearCart = useCallback(() => {
     setItems([]);
-    setAppliedCoupon(null);
   }, []);
 
   const openCart = useCallback(() => setIsOpen(true), []);
@@ -138,7 +91,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <CartContext.Provider
       value={{
         items,
-        appliedCoupon,
         isOpen,
         itemCount: items.length,
         addItem,
@@ -147,7 +99,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         openCart,
         closeCart,
         toggleCart,
-        setAppliedCoupon,
       }}
     >
       {children}
