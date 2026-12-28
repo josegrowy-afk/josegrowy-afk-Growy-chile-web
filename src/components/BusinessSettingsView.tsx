@@ -51,6 +51,8 @@ import type {
 } from '../types/finance';
 import type { PushNotificationsState } from '../hooks/usePushNotifications';
 import { GrowyDivider } from './GrowyMotifs';
+import { MercadoPagoCheckoutButton } from './MercadoPagoCheckoutButton';
+import { cancelMercadoPagoSubscription } from '../services/mercadoPagoOrdersClient';
 import { PaymentHistorySection } from './PaymentHistorySection';
 import { PWAInstallButton } from './PWAControls';
 import { SectionTitle, SolidCard } from './design-system';
@@ -130,6 +132,15 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const atBusinessLimit = state.businesses.length >= MAX_BUSINESSES_PER_ACCOUNT;
   const subStatus = profile ? getSubscriptionStatus(profile) : null;
+  const hasActiveAutoDebit = Boolean(
+    profile &&
+      (profile.mpSubscriptionStatus === 'authorized' ||
+        (profile.autoRenewEnabled === true &&
+          profile.mpSubscriptionStatus !== 'cancelled' &&
+          profile.mpSubscriptionStatus !== 'paused' &&
+          profile.mpSubscriptionStatus !== 'none'))
+  );
+  const [cancellingSub, setCancellingSub] = useState(false);
   const ownerSalaryImpact = calculateOwnerSalaryImpact(activeBusiness);
   const ivaEnabled = activeBusiness.ivaSettings?.enabled ?? true;
   const pricesIncludeIva = activeBusiness.ivaSettings?.pricesIncludeIva ?? true;
@@ -193,8 +204,31 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
       if (res.checkoutUrl && typeof window !== 'undefined') {
         window.location.assign(res.checkoutUrl);
       }
+    } catch (err) {
+      setMpAutoNotice(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos iniciar tu suscripción automática mensual en Mercado Pago.'
+      );
     } finally {
       setMpAutoBusy(false);
+    }
+  };
+
+  const handleCancelActiveSubscription = async () => {
+    setCancellingSub(true);
+    setMpAutoNotice(null);
+    try {
+      const res = await cancelMercadoPagoSubscription();
+      setMpAutoNotice(res.message);
+    } catch (err) {
+      setMpAutoNotice(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos cancelar tu débito automático en este momento.'
+      );
+    } finally {
+      setCancellingSub(false);
     }
   };
 
@@ -361,62 +395,73 @@ export const BusinessSettingsView: React.FC<BusinessSettingsViewProps> = ({
                     </>
                   )}
                 </p>
-                <p className="text-[11px] text-[var(--text-secondary)] mt-1">
+                <p className="text-[11px] text-[var(--text-secondary)] mt-1 leading-relaxed">
                   {subStatus?.isComplimentary
                     ? 'Este correo está autorizado como cliente de prueba para visualizar la plataforma sin cobro ni bloqueo por vencimiento.'
-                    : subStatus?.isAnnual
-                      ? 'Tu plan anual ($49.990, ahorras $21.890) no tiene cobros mensuales. Al cumplir 12 meses podrás renovar mensual o anual.'
-                      : 'Al llegar esa fecha cada mes, el acceso se pausa hasta renovar ($5.990/mes) o cambiar a Oferta Anual ($49.990/año, 30,45% dcto).'}
+                    : hasActiveAutoDebit
+                      ? 'Tienes un débito automático mensual activo en Mercado Pago (se renueva solo cada mes). Puedes cancelarlo cuando quieras desde el botón de abajo o en tu cuenta de Mercado Pago → Suscripciones.'
+                      : subStatus?.isAnnual
+                        ? 'Plan Anual: pago único por 12 meses, sin renovación automática (no se renueva solo). Al vencer el año, el acceso se pausa hasta que elijas volver a pagar.'
+                        : 'Plan Mensual: débito automático que se renueva cada mes (puedes cancelarlo cuando quieras desde aquí o en Mercado Pago → Suscripciones). Plan Anual: pago único 12 meses sin renovación automática.'}
                 </p>
               </div>
             </div>
 
             {!subStatus?.isComplimentary && (
               <div className="flex flex-wrap gap-2 shrink-0">
-                {appConfig.mpRecurringEnabled !== false && (
+                {hasActiveAutoDebit ? (
+                  <button
+                    type="button"
+                    disabled={cancellingSub}
+                    onClick={() => void handleCancelActiveSubscription()}
+                    className="min-h-[42px] px-4 rounded-full border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {cancellingSub ? 'Cancelando...' : 'Cancelar débito automático'}
+                  </button>
+                ) : (
                   <button
                     type="button"
                     disabled={mpAutoBusy}
-                    onClick={() =>
-                      void handleStartRecurringMp(subStatus?.isAnnual ? 'annual' : 'monthly')
-                    }
-                    className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-full border border-[var(--sec-border)] bg-[var(--sec-soft)] text-[var(--sec-text)] text-xs font-bold cursor-pointer disabled:opacity-60"
+                    onClick={() => {
+                      void trackFunnelStepOncePerSession('payment', {
+                        source: 'app',
+                        planType: 'monthly',
+                      });
+                      void handleStartRecurringMp('monthly');
+                    }}
+                    className="min-h-[42px] px-4 rounded-full border border-[var(--ink-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-xs font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>
-                      {mpAutoBusy
-                        ? 'Conectando...'
-                        : profile.mpSubscriptionStatus === 'authorized'
-                          ? 'Débito automático activo'
-                          : 'Activar débito automático MP'}
-                    </span>
+                    {mpAutoBusy ? 'Abriendo Mercado Pago...' : 'Mensual automático $5.990/mes'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={checkoutBusy !== null || mpAutoBusy}
-                  onClick={() => void handleCheckoutPlan('monthly')}
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-soft-alt)] hover:bg-[var(--bg-soft)] text-[var(--text-primary)] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <span>{checkoutBusy === 'monthly' ? 'Abriendo...' : 'Mensual $5.990'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={checkoutBusy !== null || mpAutoBusy}
-                  onClick={() => void handleCheckoutPlan('annual')}
-                  style={{
-                    backgroundColor: 'var(--btn-navy-bg)',
-                    color: 'var(--btn-navy-text)',
+                <MercadoPagoCheckoutButton
+                  items={[{ id: 'equilibrio_annual', quantity: 1 }]}
+                  defaultEmail={profile.email}
+                  disabled={hasActiveAutoDebit}
+                  label="Pagar Anual $49.990 (pago único)"
+                  size="sm"
+                  onSuccess={({ openedInNewTab }) => {
+                    void trackFunnelStepOncePerSession('payment', {
+                      source: 'app',
+                      planType: 'annual',
+                    });
+                    if (openedInNewTab) {
+                      setMpAutoNotice(
+                        'Abrimos Mercado Pago en una pestaña nueva para completar tu pago.'
+                      );
+                    }
                   }}
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-full text-xs font-bold shadow-sm hover:opacity-92 transition-opacity cursor-pointer disabled:opacity-60"
-                >
-                  <span>{checkoutBusy === 'annual' ? 'Abriendo...' : 'Oferta Anual $49.990'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                />
               </div>
             )}
           </div>
+
+          {hasActiveAutoDebit && !subStatus?.isComplimentary && (
+            <p className="text-xs font-semibold p-3 rounded-2xl bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn-text)]">
+              Para evitar cobros duplicados, cancela primero tu débito automático activo antes de
+              pagar otro plan Equilibrio.
+            </p>
+          )}
 
           {mpAutoNotice && (
             <p className="text-xs font-semibold p-3 rounded-2xl bg-[var(--sec-soft)] text-[var(--sec-text)]">

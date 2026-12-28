@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 
 /**
@@ -240,17 +240,31 @@ export const BohoLeafMotif: React.FC<{ className?: string }> = ({
  * sosteniendo una ampolleta creativa y monedas doradas de crecimiento.
  */
 export const GrowyCharacterArtwork: React.FC<{ className?: string }> = ({
-  className = 'w-full max-w-[330px] mx-auto block select-none',
+  className = 'w-full max-w-[360px] mx-auto block select-none',
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  // 0: WebP con fallback declarado · 1: PNG directo · 2: PNG sin caché · 3: no disponible
+  const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2 | 3>(0);
+
+  const imgProps = {
+    alt: 'Mascota oficial de GROWy.: personaje lila con brote de dos hojas sobre una moneda dorada, sosteniendo una ampolleta de idea y monedas de crecimiento',
+    width: 556,
+    height: 580,
+    loading: 'eager' as const,
+    decoding: 'async' as const,
+    fetchPriority: 'high' as const,
+    draggable: false,
+    className:
+      'relative z-10 w-full h-auto block select-none pointer-events-none object-contain drop-shadow-[0_18px_28px_rgba(23,19,15,0.2)]',
+  };
 
   return (
     <motion.div
-      className={`relative ${className}`}
-      initial={prefersReducedMotion ? false : { y: 3 }}
-      animate={prefersReducedMotion ? undefined : { y: -4 }}
+      className={`relative aspect-[556/580] flex items-center justify-center ${className}`}
+      initial={prefersReducedMotion ? false : { y: 4 }}
+      animate={prefersReducedMotion ? undefined : { y: -5 }}
       transition={{
-        duration: 2.8,
+        duration: 3.1,
         repeat: Infinity,
         repeatType: 'mirror',
         ease: 'easeInOut',
@@ -265,19 +279,31 @@ export const GrowyCharacterArtwork: React.FC<{ className?: string }> = ({
             'radial-gradient(circle, rgba(250,246,239,0.44) 0%, rgba(195,177,240,0.22) 56%, rgba(195,177,240,0) 78%)',
         }}
       />
-      <picture className="relative z-10 block w-full h-auto">
-        <source srcSet="/assets/mascot/mascota-base.webp" type="image/webp" />
+      {fallbackStage === 0 ? (
+        <picture className="relative z-10 block w-full h-auto">
+          <source srcSet="/assets/mascot/mascota-base.webp" type="image/webp" />
+          <img
+            key="hero-mascot-webp"
+            src="/assets/mascot/mascota-base.png"
+            {...imgProps}
+            onError={() => setFallbackStage(1)}
+          />
+        </picture>
+      ) : fallbackStage === 1 ? (
         <img
+          key="hero-mascot-png"
           src="/assets/mascot/mascota-base.png"
-          alt="Mascota oficial de GROWy.: personaje lila con brote de dos hojas sobre una moneda dorada, sosteniendo una ampolleta de idea y monedas de crecimiento"
-          width={556}
-          height={580}
-          loading="eager"
-          decoding="async"
-          draggable={false}
-          className="relative z-10 w-full h-auto block select-none pointer-events-none object-contain drop-shadow-[0_18px_28px_rgba(23,19,15,0.2)]"
+          {...imgProps}
+          onError={() => setFallbackStage(2)}
         />
-      </picture>
+      ) : fallbackStage === 2 ? (
+        <img
+          key="hero-mascot-retry"
+          src="/assets/mascot/mascota-base.png?v=4"
+          {...imgProps}
+          onError={() => setFallbackStage(3)}
+        />
+      ) : null}
     </motion.div>
   );
 };

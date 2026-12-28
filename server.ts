@@ -5,14 +5,12 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { FieldValue } from 'firebase-admin/firestore';
 import type webPushType from 'web-push';
 import {
   checkIpRateLimit,
   fulfillExcelOrderIdempotent,
   generatePersonalizedExcelBuffer,
   generateUniqueLicenseId,
-  getFirebaseAdminContext,
   getPublicAppBaseUrl,
   isAdminCredentialError,
   readExcelConfigFromFirestore,
@@ -24,6 +22,11 @@ import {
   verifySignedDownloadParams,
   type ExcelOrderDoc,
 } from './server/excelDelivery';
+import {
+  ensureServerPaymentFirestore,
+  isServerSessionError,
+  ServerFieldValue,
+} from './server/firebaseServerClient';
 import {
   activateEquilibrioPaymentIdempotent,
   activatePersonalBudgetPaymentIdempotent,
@@ -47,6 +50,19 @@ import {
   verifyCartOrderFromReturn,
 } from './server/couponsAndCart';
 import { getAdminTrafficStats, recordSiteAnalyticsPing } from './server/siteAnalytics';
+import {
+  createMercadoPagoCheckoutOrder,
+  getPublicOrderStatus,
+  handleMercadoPagoOrdersWebhook,
+  retryExcelDeliveryForOrder,
+  syncOrderDeliveryStatusByExcelOrderId,
+} from './server/mercadoPagoOrders';
+import {
+  checkEquilibrioPurchaseConflict,
+  evaluateServerAccessStatus,
+  hasActiveOrPendingEquilibrioSubscription,
+  type UserAccessCandidate,
+} from './server/accessControl';
 import {
   buildPaymentReminderNotification,
   calculateDiscountedClp,
@@ -448,25 +464,25 @@ async function startServer() {
               planHint: detectedPlan,
             });
             if (target.found) {
-              const { db } = getFirebaseAdminContext();
+              const { db } = await ensureServerPaymentFirestore();
               await db.collection('users').doc(target.uid).set(
                 target.productCode === 'personal_budget'
                   ? {
                       personalBudgetPreapprovalId: preapprovalIdFromEvent.slice(0, 120),
                       personalBudgetSubscriptionStatus: 'authorized',
-                      updatedAt: FieldValue.serverTimestamp(),
+                      updatedAt: ServerFieldValue.serverTimestamp(),
                     }
                   : {
                       mpPreapprovalId: preapprovalIdFromEvent.slice(0, 120),
                       mpSubscriptionStatus: 'authorized',
                       autoRenewEnabled: true,
-                      updatedAt: FieldValue.serverTimestamp(),
+                      updatedAt: ServerFieldValue.serverTimestamp(),
                     },
                 { merge: true }
               );
             }
           } catch (preSyncErr) {
-            if (!isAdminCredentialError(preSyncErr)) {
+            if (!isServerSessionError(preSyncErr) && !isAdminCredentialError(preSyncErr)) {
               console.error('[Webhook Preapproval] Error sincronizando suscripción:', preSyncErr);
             }
           }
@@ -503,7 +519,7 @@ async function startServer() {
               detectedExternalRef?.startsWith('exl_') &&
               (effectiveStatus === 'refunded' || effectiveStatus === 'charged_back')
             ) {
-              const { db } = getFirebaseAdminContext();
+              const { db } = await ensureServerPaymentFirestore();
               await db
                 .collection('excelOrders')
                 .doc(detectedExternalRef)
@@ -547,7 +563,7 @@ async function startServer() {
               return;
             }
           } catch (nonApprovedErr) {
-            if (!isAdminCredentialError(nonApprovedErr)) {
+            if (!isServerSessionError(nonApprovedErr) && !isAdminCredentialError(nonApprovedErr)) {
               console.error('[Webhook Pago] Error manejando estado no aprobado:', nonApprovedErr);
             }
           }
@@ -584,12 +600,12 @@ async function startServer() {
             });
             return;
           } catch (cartErr) {
-            if (isAdminCredentialError(cartErr)) {
+            if (isServerSessionError(cartErr) || isAdminCredentialError(cartErr)) {
               res.status(200).json({
                 received: true,
                 cartOrder: detectedExternalRef,
                 activated: false,
-                note: 'Webhook validado. Configura FIREBASE_SERVICE_ACCOUNT_JSON para activación automática en Firestore.',
+                note: 'Webhook validado. Configura FIREBASE_SERVER_EMAIL y FIREBASE_SERVER_PASSWORD para activación automática en Firestore.',
               });
               return;
             }
@@ -606,7 +622,7 @@ async function startServer() {
         // 3. Pago aprobado para Equilibrio Lite Excel (`external_reference = exl_...`)
         if (detectedExternalRef && detectedExternalRef.startsWith('exl_')) {
           try {
-            const { db } = getFirebaseAdminContext();
+            const { db } = await ensureServerPaymentFirestore();
             const orderSnap = await db.collection('excelOrders').doc(detectedExternalRef).get();
             if (orderSnap.exists) {
               const order = orderSnap.data() as ExcelOrderDoc;
@@ -646,7 +662,7 @@ async function startServer() {
                       status: 'approved',
                       outcome: 'activated',
                       processedAt: new Date().toISOString(),
-                      createdAt: FieldValue.serverTimestamp(),
+                      createdAt: ServerFieldValue.serverTimestamp(),
                     },
                     { merge: true }
                   );
@@ -773,13 +789,13 @@ async function startServer() {
             nextPaymentDueAt: activation.nextPaymentDueAt,
           });
         } catch (adminErr) {
-          if (isAdminCredentialError(adminErr)) {
+          if (isServerSessionError(adminErr) || isAdminCredentialError(adminErr)) {
             res.status(200).json({
               received: true,
               activated: false,
               paymentId: mpPaymentId ?? null,
               planType: detectedPlan,
-              note: 'Webhook validado. Configura FIREBASE_SERVICE_ACCOUNT_JSON para activación automática en Firestore.',
+              note: 'Webhook validado. Configura FIREBASE_SERVER_EMAIL y FIREBASE_SERVER_PASSWORD para activación automática en Firestore.',
             });
             return;
           }
@@ -793,6 +809,138 @@ async function startServer() {
   );
 
   app.use(express.json({ limit: '2mb' }));
+
+  /**
+   * 1) POST /api/checkout
+   * API de Orders de Mercado Pago Checkout Pro (Chile, CLP).
+   * Recibe solo IDs de productos, cantidades y email; devuelve únicamente { checkout_url }.
+   */
+  app.post('/api/checkout', async (req, res) => {
+    const rate = checkIpRateLimit(req, 'create', 20, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        error: `Demasiados intentos seguidos. Intenta en ${rate.retryAfterSec} segundos.`,
+      });
+      return;
+    }
+
+    let authUid: string | undefined;
+    let authEmail: string | undefined;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      const authCheck = await verifyAuthenticatedUserRequest(req);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({ error: authCheck.error });
+        return;
+      }
+      authUid = authCheck.uid;
+      authEmail = authCheck.email;
+    }
+
+    const body = (req.body ?? {}) as {
+      items?: unknown;
+      email?: unknown;
+      buyerName?: unknown;
+      name?: unknown;
+    };
+
+    const result = await createMercadoPagoCheckoutOrder({
+      req,
+      rawItems: body.items,
+      rawEmail: body.email,
+      rawBuyerName: body.buyerName ?? body.name,
+      authUid,
+      authEmail,
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    res.status(200).json({ checkout_url: result.checkout_url });
+  });
+
+  /**
+   * 2) POST /api/webhooks/mercadopago
+   * Valida la firma con WebhookSignatureValidator del paquete "mercadopago",
+   * consulta GET /v1/orders/{id} y actualiza el pedido de forma idempotente.
+   */
+  app.post('/api/webhooks/mercadopago', async (req, res) => {
+    const outcome = await handleMercadoPagoOrdersWebhook(req);
+    res.status(outcome.status).json(outcome.body);
+  });
+
+  /**
+   * 3) GET /api/pedidos/:id/estado
+   * Devuelve únicamente el estado del pedido y entrega no personal (sin datos personales).
+   */
+  app.get('/api/pedidos/:id/estado', async (req, res) => {
+    const rate = checkIpRateLimit(req, 'verify', 60, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Demasiadas consultas. Intenta en unos segundos.' });
+      return;
+    }
+
+    const outcome = await getPublicOrderStatus(String(req.params.id || '').trim());
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      estado: outcome.estado,
+      hasExcel: outcome.hasExcel,
+      deliveryStatus: outcome.deliveryStatus,
+    });
+  });
+
+  /**
+   * Punto 2: GET /api/account/access-status
+   * Valida vencimiento y suscripción automática usando estrictamente la hora del servidor.
+   */
+  app.get('/api/account/access-status', async (req, res) => {
+    const authCheck = await verifyAuthenticatedUserRequest(req);
+    if (!authCheck.ok) {
+      res.status(authCheck.status).json({ ok: false, error: authCheck.error });
+      return;
+    }
+
+    try {
+      const { db } = await ensureServerPaymentFirestore();
+      const userSnap = await db.collection('users').doc(authCheck.uid).get();
+      if (!userSnap.exists) {
+        res.status(404).json({ ok: false, error: 'Perfil no encontrado.' });
+        return;
+      }
+      const data = userSnap.data() as UserAccessCandidate;
+      const evaluation = evaluateServerAccessStatus(
+        { ...data, email: data.email || authCheck.email },
+        new Date()
+      );
+      const subState = hasActiveOrPendingEquilibrioSubscription(data);
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: true,
+        ...evaluation,
+        planType: data.planType === 'annual' ? 'annual' : 'monthly',
+        accessStatus: data.accessStatus || 'pending',
+        mpSubscriptionStatus: subState.status,
+        hasPreapprovalId: Boolean(subState.preapprovalId),
+      });
+    } catch (err) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
+        res.status(503).json({
+          ok: false,
+          error: 'Servicio de validación no disponible en este servidor.',
+        });
+        return;
+      }
+      console.error('[Access Status] Error evaluando acceso:', err);
+      res.status(500).json({ ok: false, error: 'No pudimos validar tu acceso en el servidor.' });
+    }
+  });
 
   /**
    * Crear sesión Checkout Pro de Mercado Pago para Equilibrio (mensual o anual) con external_reference
@@ -1054,7 +1202,7 @@ async function startServer() {
       res.status(200).json(result);
     } catch (err) {
       console.error('[Cart Verify] Error:', err);
-      if (isAdminCredentialError(err)) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
         res.status(200).json({
           ok: false,
           status: 'pendiente',
@@ -1260,7 +1408,7 @@ async function startServer() {
             : 'Pago aprobado en Mercado Pago. Adjunta tu comprobante abajo si el acceso tarda en reflejarse.',
         });
       } catch (adminErr) {
-        if (isAdminCredentialError(adminErr)) {
+        if (isServerSessionError(adminErr) || isAdminCredentialError(adminErr)) {
           res.status(200).json({
             verified: true,
             activated: false,
@@ -1282,7 +1430,9 @@ async function startServer() {
   });
 
   /**
-   * 3.7 Suscripción recurrente automática con Mercado Pago (Preapproval) + respaldo configurado por Admin
+   * 3.7 Suscripción recurrente automática con Mercado Pago (Preapproval)
+   * Punto 5: Restaurado para equilibrio_monthly (se renueva automáticamente cada mes).
+   * equilibrio_annual usa el Checkout Pro Orders API (/api/checkout).
    */
   app.post('/api/payments/mercadopago-subscription', async (req, res) => {
     try {
@@ -1292,7 +1442,6 @@ async function startServer() {
         planType,
         productCode,
         monthlyPriceClp,
-        annualPriceClp,
         fallbackUrl,
         backUrl,
       } = req.body as {
@@ -1307,6 +1456,12 @@ async function startServer() {
       };
 
       const isPersonalBudget = productCode === 'personal_budget';
+      const mpToken = (
+        process.env.MERCADOPAGO_ACCESS_TOKEN ||
+        process.env.MP_ACCESS_TOKEN ||
+        ''
+      ).trim();
+
       let verifiedUid = uid;
       let cleanEmail = typeof email === 'string' ? email.trim().toLowerCase().slice(0, 160) : '';
 
@@ -1318,22 +1473,28 @@ async function startServer() {
         }
         verifiedUid = authCheck.uid;
         cleanEmail = authCheck.email;
+      } else if (!isPersonalBudget) {
+        res.status(401).json({
+          ok: false,
+          error: 'Debes iniciar sesión con tu cuenta verificada para activar el débito automático mensual.',
+        });
+        return;
       }
 
       if (isPersonalBudget) {
         let db;
         try {
-          db = getFirebaseAdminContext().db;
+          db = (await ensureServerPaymentFirestore()).db;
         } catch {
           db = undefined;
         }
         const pbPricing = await readPersonalBudgetPricingFromFirestore(db);
-        const rawCandidate = pbPricing.subscriptionUrl || (typeof fallbackUrl === 'string' ? fallbackUrl.trim() : '');
+        const rawCandidate =
+          pbPricing.subscriptionUrl || (typeof fallbackUrl === 'string' ? fallbackUrl.trim() : '');
         const hasValidPbUrl = /^https?:\/\//i.test(rawCandidate);
         const safePbFallback = hasValidPbUrl ? sanitizeBackUrl(rawCandidate) : '';
 
-        // Si el administrador guardó un link directo de suscripción de Mercado Pago, priorizamos ese link si no hay MP_ACCESS_TOKEN o si quiere usar link directo
-        if (!process.env.MERCADOPAGO_ACCESS_TOKEN || !cleanEmail) {
+        if (!mpToken || !cleanEmail) {
           if (!safePbFallback) {
             res.status(400).json({
               ok: false,
@@ -1354,7 +1515,7 @@ async function startServer() {
         const mpRes = await fetch('https://api.mercadopago.com/preapproval', {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN}`,
+            Authorization: `Bearer ${mpToken}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -1385,7 +1546,8 @@ async function startServer() {
             ok: true,
             mode: 'manual_fallback',
             fallbackUrl: safePbFallback,
-            message: 'Abrimos el link de suscripción configurado por el administrador en Mercado Pago.',
+            message:
+              'Abrimos el link de suscripción configurado por el administrador en Mercado Pago.',
           });
           return;
         }
@@ -1418,46 +1580,76 @@ async function startServer() {
           mode: 'preapproval',
           preapprovalId: preData.id,
           initPoint,
-          message: 'Redirigiendo a Mercado Pago para autorizar tu suscripción mensual ($990 CLP/mes).',
+          message:
+            'Redirigiendo a Mercado Pago para autorizar tu suscripción mensual ($990 CLP/mes).',
         });
         return;
       }
 
-      const isAnnual = planType === 'annual';
-      const defaultSubUrl = isAnnual
-        ? process.env.VITE_MERCADOPAGO_ANNUAL_SUBSCRIPTION_URL || 'https://mpago.la/2CSA14N'
-        : process.env.VITE_MERCADOPAGO_MONTHLY_SUBSCRIPTION_URL || 'https://mpago.la/2feqLfB';
+      // Punto 5: El plan anual usa exclusivamente Checkout Pro Orders API (/api/checkout)
+      if (planType === 'annual') {
+        res.status(400).json({
+          ok: false,
+          error:
+            'El plan Equilibrio Anual se contrata como pago único por 12 meses mediante Checkout Pro (/api/checkout).',
+        });
+        return;
+      }
+
+      // Punto 3: Verificar que no exista una suscripción automática Equilibrio activa
+      let db;
+      try {
+        db = (await ensureServerPaymentFirestore()).db;
+      } catch {
+        db = undefined;
+      }
+      if (db && verifiedUid) {
+        try {
+          const userSnap = await db.collection('users').doc(verifiedUid).get();
+          if (userSnap.exists) {
+            const conflict = checkEquilibrioPurchaseConflict(
+              userSnap.data() as UserAccessCandidate
+            );
+            if (conflict.blocked) {
+              res.status(conflict.status).json({ ok: false, error: conflict.error });
+              return;
+            }
+          }
+        } catch (err) {
+          if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
+            console.error('[MP Subscription] Error verificando suscripción activa:', err);
+          }
+        }
+      }
+
+      const defaultSubUrl =
+        process.env.VITE_MERCADOPAGO_MONTHLY_SUBSCRIPTION_URL || 'https://mpago.la/2feqLfB';
       const safeFallback = sanitizeBackUrl(fallbackUrl || defaultSubUrl);
 
-      if (!process.env.MERCADOPAGO_ACCESS_TOKEN || !cleanEmail) {
+      if (!mpToken || !cleanEmail) {
         res.status(200).json({
           ok: true,
           mode: 'manual_fallback',
           fallbackUrl: safeFallback,
-          message:
-            'Redirigiendo al plan oficial de suscripción automática de Mercado Pago.',
+          message: 'Redirigiendo al plan oficial de suscripción automática de Mercado Pago.',
         });
         return;
       }
 
-      const amount = isAnnual
-        ? Math.max(1000, Math.round(Number(annualPriceClp) || 49990))
-        : Math.max(1000, Math.round(Number(monthlyPriceClp) || 5990));
+      const amount = Math.max(1000, Math.round(Number(monthlyPriceClp) || 5990));
 
       const mpRes = await fetch('https://api.mercadopago.com/preapproval', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN}`,
+          Authorization: `Bearer ${mpToken}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          reason: isAnnual
-            ? 'GROWy Equilibrio · Plan Anual (12 meses)'
-            : 'GROWy Equilibrio · Suscripción Mensual PYME',
-          external_reference: `growy_${(verifiedUid || 'pyme').slice(0, 48)}_${isAnnual ? 'annual' : 'monthly'}`,
+          reason: 'GROWy Equilibrio · Suscripción Mensual PYME (renovación automática)',
+          external_reference: `growy_${(verifiedUid || 'pyme').slice(0, 48)}_monthly`,
           payer_email: cleanEmail,
           auto_recurring: {
-            frequency: isAnnual ? 12 : 1,
+            frequency: 1,
             frequency_type: 'months',
             transaction_amount: amount,
             currency_id: 'CLP',
@@ -1495,12 +1687,29 @@ async function startServer() {
         return;
       }
 
+      // Persistir preapproval pendiente en el servidor sin sobrescribir una suscripción activa previa
+      if (db && verifiedUid && preData.id) {
+        await db
+          .collection('users')
+          .doc(verifiedUid)
+          .set(
+            {
+              mpPreapprovalId: preData.id,
+              mpSubscriptionStatus: 'pending',
+              planType: 'monthly',
+              updatedAt: ServerFieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          )
+          .catch(() => undefined);
+      }
+
       res.status(200).json({
         ok: true,
         mode: 'preapproval',
         preapprovalId: preData.id,
         initPoint,
-        message: 'Redirigiendo a Mercado Pago para autorizar tu suscripción automática.',
+        message: 'Redirigiendo a Mercado Pago para autorizar tu suscripción automática mensual.',
       });
     } catch {
       if (req.body?.productCode === 'personal_budget') {
@@ -1525,7 +1734,38 @@ async function startServer() {
   app.post('/api/payments/mercadopago-subscription-status', async (req, res) => {
     try {
       const { preapprovalId } = req.body as { preapprovalId?: string };
-      if (!preapprovalId || !process.env.MERCADOPAGO_ACCESS_TOKEN) {
+      const mpToken = (
+        process.env.MERCADOPAGO_ACCESS_TOKEN ||
+        process.env.MP_ACCESS_TOKEN ||
+        ''
+      ).trim();
+
+      let authUid: string | null = null;
+      if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+        const authCheck = await verifyAuthenticatedUserRequest(req);
+        if (authCheck.ok) {
+          authUid = authCheck.uid;
+        }
+      }
+
+      let resolvedPreapprovalId =
+        typeof preapprovalId === 'string' && preapprovalId.trim() ? preapprovalId.trim() : '';
+
+      // Si no se envió preapprovalId pero el usuario está autenticado, usar el guardado en su perfil
+      if (!resolvedPreapprovalId && authUid) {
+        try {
+          const { db } = await ensureServerPaymentFirestore();
+          const snap = await db.collection('users').doc(authUid).get();
+          const storedId = (snap.data() as { mpPreapprovalId?: unknown } | undefined)?.mpPreapprovalId;
+          if (typeof storedId === 'string' && storedId.trim()) {
+            resolvedPreapprovalId = storedId.trim();
+          }
+        } catch {
+          // continuar
+        }
+      }
+
+      if (!resolvedPreapprovalId || !mpToken) {
         res.status(200).json({
           verified: false,
           status: 'pending',
@@ -1536,10 +1776,10 @@ async function startServer() {
       }
 
       const mpRes = await fetch(
-        `https://api.mercadopago.com/preapproval/${encodeURIComponent(preapprovalId)}`,
+        `https://api.mercadopago.com/preapproval/${encodeURIComponent(resolvedPreapprovalId)}`,
         {
           headers: {
-            Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN}`,
+            Authorization: `Bearer ${mpToken}`,
           },
         }
       );
@@ -1556,6 +1796,7 @@ async function startServer() {
       const preData = (await mpRes.json()) as {
         status?: string;
         next_payment_date?: string;
+        external_reference?: string;
       };
       const rawStatus = String(preData.status || 'pending').toLowerCase();
       const mappedStatus =
@@ -1567,13 +1808,57 @@ async function startServer() {
               ? 'cancelled'
               : 'pending';
 
+      // Sincronizar estado verificado en Firestore vía Admin SDK si coincide el titular
+      if (authUid) {
+        try {
+          const { db } = await ensureServerPaymentFirestore();
+          const userRef = db.collection('users').doc(authUid);
+          const userSnap = await userRef.get();
+          const userData = (userSnap.data() ?? {}) as {
+            mpPreapprovalId?: string;
+            nextPaymentDueAt?: string;
+          };
+          const extRef = String(preData.external_reference || '');
+          const belongsToUser =
+            userData.mpPreapprovalId === resolvedPreapprovalId ||
+            extRef.startsWith(`growy_${authUid.slice(0, 48)}_`);
+
+          if (belongsToUser && userSnap.exists) {
+            const patch: Record<string, unknown> = {
+              mpPreapprovalId: resolvedPreapprovalId,
+              mpSubscriptionStatus: mappedStatus,
+              autoRenewEnabled: mappedStatus === 'authorized',
+              updatedAt: ServerFieldValue.serverTimestamp(),
+            };
+            if (mappedStatus === 'authorized') {
+              patch.accessStatus = 'active';
+              patch.paymentStatus = 'paid';
+              patch.planType = 'monthly';
+              patch.personalBudgetAccessStatus = 'active';
+              if (
+                typeof preData.next_payment_date === 'string' &&
+                /^\d{4}-\d{2}-\d{2}/.test(preData.next_payment_date)
+              ) {
+                patch.nextPaymentDueAt = preData.next_payment_date.slice(0, 10);
+                patch.personalBudgetNextPaymentDueAt = preData.next_payment_date.slice(0, 10);
+              }
+            }
+            await userRef.set(patch, { merge: true });
+          }
+        } catch (err) {
+          if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
+            console.warn('[MP Subscription Status] No se pudo sincronizar Firestore:', err);
+          }
+        }
+      }
+
       res.status(200).json({
         verified: mappedStatus === 'authorized',
         status: mappedStatus,
         nextPaymentDate: preData.next_payment_date,
         message:
           mappedStatus === 'authorized'
-            ? 'Tu débito automático en Mercado Pago quedó autorizado correctamente.'
+            ? 'Tu débito automático mensual en Mercado Pago quedó autorizado correctamente.'
             : `Estado actual en Mercado Pago: ${mappedStatus}.`,
       });
     } catch {
@@ -1581,6 +1866,130 @@ async function startServer() {
         verified: false,
         status: 'pending',
         message: 'No pudimos confirmar tu suscripción automática en este momento.',
+      });
+    }
+  });
+
+  /**
+   * Punto 3: Cancelar débito automático Equilibrio desde el servidor (verificando titularidad).
+   */
+  app.post('/api/payments/mercadopago-subscription-cancel', async (req, res) => {
+    const authCheck = await verifyAuthenticatedUserRequest(req);
+    if (!authCheck.ok) {
+      res.status(authCheck.status).json({ ok: false, error: authCheck.error });
+      return;
+    }
+
+    const mpToken = (
+      process.env.MERCADOPAGO_ACCESS_TOKEN ||
+      process.env.MP_ACCESS_TOKEN ||
+      ''
+    ).trim();
+
+    if (!mpToken) {
+      res.status(503).json({
+        ok: false,
+        error:
+          'Falta configurar MERCADOPAGO_ACCESS_TOKEN en el servidor para cancelar suscripciones automáticas.',
+      });
+      return;
+    }
+
+    try {
+      const { db } = await ensureServerPaymentFirestore();
+      const userRef = db.collection('users').doc(authCheck.uid);
+      const userSnap = await userRef.get();
+      if (!userSnap.exists) {
+        res.status(404).json({ ok: false, error: 'Perfil de usuario no encontrado.' });
+        return;
+      }
+
+      const userData = (userSnap.data() ?? {}) as {
+        mpPreapprovalId?: unknown;
+        mpSubscriptionStatus?: unknown;
+      };
+      const storedPreapprovalId =
+        typeof userData.mpPreapprovalId === 'string' ? userData.mpPreapprovalId.trim() : '';
+      const requestedId =
+        typeof (req.body as { preapprovalId?: unknown })?.preapprovalId === 'string'
+          ? (req.body as { preapprovalId: string }).preapprovalId.trim()
+          : '';
+
+      if (requestedId && storedPreapprovalId && requestedId !== storedPreapprovalId) {
+        res.status(403).json({
+          ok: false,
+          error: 'No tienes permiso para cancelar una suscripción que no pertenece a tu cuenta.',
+        });
+        return;
+      }
+
+      const targetPreapprovalId = storedPreapprovalId;
+      if (!targetPreapprovalId) {
+        res.status(400).json({
+          ok: false,
+          error:
+            'No encontramos un identificador de débito automático asociado a tu cuenta. Si tienes un cobro activo en Mercado Pago, cancélalo desde tu cuenta de Mercado Pago → Suscripciones.',
+        });
+        return;
+      }
+
+      const mpRes = await fetch(
+        `https://api.mercadopago.com/preapproval/${encodeURIComponent(targetPreapprovalId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${mpToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'cancelled' }),
+        }
+      );
+
+      if (!mpRes.ok) {
+        const errPayload = (await mpRes.json().catch(() => ({}))) as {
+          message?: string;
+          status?: number;
+        };
+        const msg =
+          typeof errPayload.message === 'string' && errPayload.message.trim()
+            ? errPayload.message.trim().slice(0, 200)
+            : `Mercado Pago respondió HTTP ${mpRes.status}.`;
+        console.error('[MP Cancel Subscription] Error:', mpRes.status, msg);
+        res.status(502).json({
+          ok: false,
+          error: `No pudimos cancelar la suscripción en Mercado Pago (${msg}). También puedes cancelarla directamente en Mercado Pago → Suscripciones.`,
+        });
+        return;
+      }
+
+      await userRef.set(
+        {
+          mpSubscriptionStatus: 'cancelled',
+          autoRenewEnabled: false,
+          updatedAt: ServerFieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      res.status(200).json({
+        ok: true,
+        status: 'cancelled',
+        autoRenewEnabled: false,
+        message:
+          'Tu débito automático mensual en Mercado Pago fue cancelado. Conservarás el acceso hasta la fecha de término del período ya pagado.',
+      });
+    } catch (err) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
+        res.status(503).json({
+          ok: false,
+          error: 'La sesión segura del servidor no está disponible para actualizar tu suscripción en Firestore.',
+        });
+        return;
+      }
+      console.error('[MP Cancel Subscription] Excepción:', err);
+      res.status(500).json({
+        ok: false,
+        error: 'No pudimos cancelar la suscripción en este momento. Intenta nuevamente.',
       });
     }
   });
@@ -1625,7 +2034,7 @@ async function startServer() {
     }
 
     try {
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const excelCfg = await readExcelConfigFromFirestore(db);
       if (!excelCfg.active) {
         res.status(400).json({
@@ -1677,7 +2086,7 @@ async function startServer() {
           : {}),
         licenseId,
         termsAcceptedAt: nowISO,
-        createdAt: FieldValue.serverTimestamp(),
+        createdAt: ServerFieldValue.serverTimestamp(),
         deliveryAttempts: 0,
       });
 
@@ -1764,11 +2173,11 @@ async function startServer() {
       });
     } catch (err) {
       console.error('[Excel CreateOrder] Error:', err);
-      if (isAdminCredentialError(err)) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
         res.status(503).json({
           ok: false,
           error:
-            'Falta configurar FIREBASE_SERVICE_ACCOUNT_JSON en el servidor para registrar órdenes seguras.',
+            'La sesión segura del servidor no está disponible para registrar órdenes en Firestore.',
         });
         return;
       }
@@ -1800,7 +2209,7 @@ async function startServer() {
         return;
       }
 
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const orderSnap = await db.collection('excelOrders').doc(cleanOrderId).get();
       if (!orderSnap.exists) {
         res.status(404).json({ ok: false, message: 'No encontramos esa orden.' });
@@ -1895,7 +2304,7 @@ async function startServer() {
         return;
       }
 
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const orderSnap = await db.collection('excelOrders').doc(orderId).get();
       if (!orderSnap.exists) {
         res.status(404).send('Orden no encontrada.');
@@ -1944,7 +2353,7 @@ async function startServer() {
     }
 
     try {
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const snap = await db
         .collection('excelOrders')
         .orderBy('createdAt', 'desc')
@@ -1956,11 +2365,11 @@ async function startServer() {
       }));
       res.status(200).json({ ok: true, orders });
     } catch (err) {
-      if (isAdminCredentialError(err)) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
         res.status(503).json({
           ok: false,
           useClientFallback: true,
-          error: 'Admin SDK sin credenciales locales.',
+          error: 'Sesión técnica del servidor no disponible.',
         });
         return;
       }
@@ -1982,7 +2391,7 @@ async function startServer() {
     }
 
     try {
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const orderSnap = await db.collection('excelOrders').doc(orderId).get();
       if (!orderSnap.exists) {
         res.status(404).json({ ok: false, error: 'Orden no encontrada.' });
@@ -2014,6 +2423,14 @@ async function startServer() {
         forceResend: true,
       });
 
+      await syncOrderDeliveryStatusByExcelOrderId({
+        db,
+        excelOrderId: orderId,
+        ok: result.ok || Boolean(result.alreadyDelivered),
+        licenseId: result.licenseId,
+        errorMessage: result.ok ? undefined : result.message,
+      }).catch(() => undefined);
+
       res.status(result.ok ? 200 : 500).json({
         ok: result.ok,
         status: result.status,
@@ -2024,6 +2441,41 @@ async function startServer() {
     } catch (err) {
       console.error('[Admin Resend Excel] Error:', err);
       res.status(500).json({ ok: false, error: 'No se pudo reenviar la planilla.' });
+    }
+  });
+
+  /**
+   * Punto 1: Reintentar envío de excel_lite para un pedido en `orders/{orderId}` que quedó en `entrega_pendiente`.
+   */
+  app.post('/api/admin/orders/:orderId/retry-excel', async (req, res) => {
+    const authResult = await verifyAdminRequest(req);
+    if (!authResult.ok) {
+      res.status(authResult.status).json({ ok: false, error: authResult.error });
+      return;
+    }
+
+    try {
+      const outcome = await retryExcelDeliveryForOrder({
+        orderId: String(req.params.orderId || '').trim(),
+        baseUrl: getPublicAppBaseUrl(req),
+      });
+      if (!outcome.ok) {
+        res.status(outcome.status).json({
+          ok: false,
+          deliveryStatus: outcome.deliveryStatus,
+          error: outcome.error,
+        });
+        return;
+      }
+      res.status(200).json({
+        ok: true,
+        deliveryStatus: outcome.deliveryStatus,
+        alreadyDelivered: outcome.alreadyDelivered,
+        message: outcome.message,
+      });
+    } catch (err) {
+      console.error('[Admin Retry Order Excel] Error:', err);
+      res.status(500).json({ ok: false, error: 'No se pudo reintentar el envío del Excel.' });
     }
   });
 
@@ -2045,7 +2497,7 @@ async function startServer() {
     }
 
     try {
-      const { db } = getFirebaseAdminContext();
+      const { db } = await ensureServerPaymentFirestore();
       const orderRef = db.collection('excelOrders').doc(orderId);
       const snap = await orderRef.get();
       if (!snap.exists) {
@@ -2065,11 +2517,11 @@ async function startServer() {
 
       res.status(200).json({ ok: true, message: 'Orden anulada correctamente.' });
     } catch (err) {
-      if (isAdminCredentialError(err)) {
+      if (isServerSessionError(err) || isAdminCredentialError(err)) {
         res.status(503).json({
           ok: false,
           useClientFallback: true,
-          error: 'Admin SDK sin credenciales locales.',
+          error: 'Sesión técnica del servidor no disponible.',
         });
         return;
       }
@@ -2583,6 +3035,37 @@ async function startServer() {
    */
   app.post('/api/reports/send-monthly-summary', async (req, res) => {
     try {
+      // Punto 2: si hay token de sesión, validar vigencia del plan con hora del servidor
+      if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+        const authCheck = await verifyAuthenticatedUserRequest(req);
+        if (!authCheck.ok) {
+          res.status(authCheck.status).json({ ok: false, emailed: false, message: authCheck.error });
+          return;
+        }
+        try {
+          const { db } = await ensureServerPaymentFirestore();
+          const userSnap = await db.collection('users').doc(authCheck.uid).get();
+          if (userSnap.exists) {
+            const access = evaluateServerAccessStatus(
+              { ...(userSnap.data() as UserAccessCandidate), email: authCheck.email },
+              new Date()
+            );
+            if (!access.allowed) {
+              res.status(403).json({
+                ok: false,
+                emailed: false,
+                message: 'Tu plan Equilibrio venció. Renuévalo para enviar el resumen mensual.',
+              });
+              return;
+            }
+          }
+        } catch (err) {
+          if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
+            console.warn('[Monthly Summary] No se pudo verificar vigencia en servidor:', err);
+          }
+        }
+      }
+
       const {
         email,
         displayName,
@@ -2834,6 +3317,52 @@ async function startServer() {
         return;
       }
 
+      // Punto 2: si llega token de sesión, validar vigencia del acceso con la hora del servidor
+      let serverAccessOverride:
+        | {
+            accessStatus: 'active' | 'pending' | 'revoked';
+            nextPaymentDueAt?: string;
+            planType?: 'monthly' | 'annual';
+          }
+        | undefined;
+      if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+        const authCheck = await verifyAuthenticatedUserRequest(req);
+        if (!authCheck.ok) {
+          res.status(authCheck.status).json({ ok: false, error: authCheck.error });
+          return;
+        }
+        try {
+          const { db } = await ensureServerPaymentFirestore();
+          const userSnap = await db.collection('users').doc(authCheck.uid).get();
+          if (userSnap.exists) {
+            const rawUser = userSnap.data() as UserAccessCandidate;
+            const evalResult = evaluateServerAccessStatus(
+              { ...rawUser, email: authCheck.email },
+              new Date()
+            );
+            if (evalResult.isExpired) {
+              res.status(403).json({
+                ok: false,
+                error: 'Tu plan Equilibrio venció. Renuévalo para activar recordatorios push.',
+              });
+              return;
+            }
+            serverAccessOverride = {
+              accessStatus:
+                rawUser.accessStatus === 'active' || rawUser.accessStatus === 'revoked'
+                  ? rawUser.accessStatus
+                  : 'pending',
+              nextPaymentDueAt: evalResult.nextPaymentDueAt ?? undefined,
+              planType: rawUser.planType === 'annual' ? 'annual' : 'monthly',
+            };
+          }
+        } catch (err) {
+          if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
+            console.warn('[WebPush] Error verificando acceso en servidor:', err);
+          }
+        }
+      }
+
       const id = makePushRecordId(subscription.endpoint);
       const existing = readPushStore();
       const prev = existing.find((r) => r.id === id);
@@ -2845,16 +3374,19 @@ async function startServer() {
         displayName: user.displayName || user.email,
         role: user.role === 'admin' ? 'admin' : 'user',
         accessStatus:
-          user.accessStatus === 'active' || user.accessStatus === 'revoked'
+          serverAccessOverride?.accessStatus ??
+          (user.accessStatus === 'active' || user.accessStatus === 'revoked'
             ? user.accessStatus
-            : 'pending',
+            : 'pending'),
         paymentStatus: user.paymentStatus || 'unpaid',
-        planType: user.planType === 'annual' ? 'annual' : 'monthly',
+        planType: serverAccessOverride?.planType ?? (user.planType === 'annual' ? 'annual' : 'monthly'),
         billingDay:
           user.billingDay === 5 || user.billingDay === 15 || user.billingDay === 30
             ? user.billingDay
             : undefined,
-        nextPaymentDueAt: user.nextPaymentDueAt,
+        nextPaymentDueAt: serverAccessOverride
+          ? serverAccessOverride.nextPaymentDueAt
+          : user.nextPaymentDueAt,
         subscription,
         enabled: true,
         lastNotifiedDate: prev?.lastNotifiedDate,

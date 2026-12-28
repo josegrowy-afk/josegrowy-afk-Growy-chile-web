@@ -43,6 +43,8 @@ import {
 import { EquilibrioProductIcon, GrowyLogoMark } from './GrowyMotifs';
 import { GROWY_GUIDE_MESSAGES, GrowyGuideBubble } from './GrowyMascot';
 import { GROWY_EASE } from './MotionPrimitives';
+import { MercadoPagoCheckoutButton } from './MercadoPagoCheckoutButton';
+import { cancelMercadoPagoSubscription } from '../services/mercadoPagoOrdersClient';
 import { ProblemReportPanel } from './ProblemReportPanel';
 import { BackdropBlobs, EditorialText, SolidCard } from './design-system';
 
@@ -86,6 +88,7 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
     null
   );
   const [mpAutoBusy, setMpAutoBusy] = useState(false);
+  const [cancellingSub, setCancellingSub] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState<PlanType | null>(null);
   const [mpAutoNotice, setMpAutoNotice] = useState<string | null>(null);
 
@@ -93,9 +96,32 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
 
   const isRevoked = profile.accessStatus === 'revoked';
   const wasAnnualPlan = profile.planType === 'annual';
+  const hasActiveAutoDebit =
+    profile.mpSubscriptionStatus === 'authorized' ||
+    (profile.autoRenewEnabled === true &&
+      profile.mpSubscriptionStatus !== 'cancelled' &&
+      profile.mpSubscriptionStatus !== 'paused' &&
+      profile.mpSubscriptionStatus !== 'none');
   const hasSavedBillingDay =
     profile.billingDay === 5 || profile.billingDay === 15 || profile.billingDay === 30;
   const planSummary = useMemo(() => calculatePlanComparisonFromConfig(config), [config]);
+
+  const handleCancelActiveSubscription = async () => {
+    setCancellingSub(true);
+    setMpAutoNotice(null);
+    try {
+      const res = await cancelMercadoPagoSubscription();
+      setMpAutoNotice(res.message);
+    } catch (err) {
+      setMpAutoNotice(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos cancelar tu débito automático en este momento.'
+      );
+    } finally {
+      setCancellingSub(false);
+    }
+  };
 
   const handleCheckoutPlan = async (targetPlan: PlanType) => {
     void trackFunnelStepOncePerSession('payment', {
@@ -141,6 +167,12 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
       if (res.checkoutUrl && typeof window !== 'undefined') {
         window.location.assign(res.checkoutUrl);
       }
+    } catch (err) {
+      setMpAutoNotice(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos iniciar tu suscripción automática mensual en Mercado Pago.'
+      );
     } finally {
       setMpAutoBusy(false);
     }
@@ -268,10 +300,10 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                     wasAnnualPlan ? (
                       <EditorialText text="Tus 12 meses de plan anual *finalizaron*" />
                     ) : (
-                      <EditorialText text="Tu suscripción mensual *venció*" />
+                      <EditorialText text="Tu mes de Equilibrio *venció*" />
                     )
                   ) : (
-                    <EditorialText text="Activa tu suscripción a *Equilibrio*" />
+                    <EditorialText text="Activa tu acceso a *Equilibrio*" />
                   )}
                 </h1>
               </div>
@@ -354,6 +386,27 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
 
         {!isRevoked && (
           <>
+            {hasActiveAutoDebit && (
+              <div className="p-4 sm:p-5 rounded-[22px] bg-[var(--warn-soft)] border border-[var(--warn-border)] space-y-3">
+                <p className="text-xs sm:text-sm font-bold text-[var(--warn-text)]">
+                  Ya tienes un débito automático mensual activo en Mercado Pago
+                </p>
+                <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+                  Para evitar cobros duplicados, no puedes contratar otro plan Equilibrio mientras
+                  tu suscripción automática siga activa. Si deseas cambiar de modalidad, primero
+                  cancela el débito automático aquí (o en Mercado Pago → Suscripciones).
+                </p>
+                <button
+                  type="button"
+                  disabled={cancellingSub}
+                  onClick={() => void handleCancelActiveSubscription()}
+                  className="min-h-[40px] px-4 rounded-full border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {cancellingSub ? 'Cancelando suscripción...' : 'Cancelar débito automático'}
+                </button>
+              </div>
+            )}
+
             {/* SELECTOR DE MODALIDAD: MENSUAL VS ANUAL DESDE APPCONFIG */}
             <div className="space-y-2.5">
               <div className="p-3.5 rounded-[18px] bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs text-[var(--text-primary)] flex items-center gap-2">
@@ -399,7 +452,7 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                     {planSummary.monthlyAnchorLine}.
                   </p>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    Eliges fecha de pago (día 5, 15 o 30 de cada mes).
+                    Débito automático: se renueva solo cada mes. Cancelable cuando quieras.
                   </p>
                 </button>
 
@@ -515,41 +568,34 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                 </div>
 
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Es un <strong>pago único por 12 meses</strong>: no se te realizará ningún cobro en
-                  fechas mensuales (ni día 5, 15 o 30). Vigencia estimada activando hoy: hasta el{' '}
+                  Es un <strong>pago único por 12 meses, sin renovación automática</strong> (no se
+                  renueva solo ni hay cobros mensuales). Vigencia estimada activando hoy: hasta el{' '}
                   <strong className="text-[var(--text-primary)]">
                     {formatISODateSpanish(previewAnnualDue)}
                   </strong>
-                  . Al cumplirse los 12 meses, la página se bloqueará hasta que elijas renovar
-                  mensual o anual.
+                  . Al cumplirse los 12 meses, el acceso se pausará hasta que tú elijas volver a
+                  pagar mensual o anual.
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  {config.mpRecurringEnabled !== false && (
-                    <button
-                      type="button"
-                      disabled={mpAutoBusy}
-                      onClick={() => void handleRecurringCheckout('annual')}
-                      className="flex-1 min-h-[48px] px-5 inline-flex items-center justify-center gap-2 rounded-full border border-[var(--pos-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-[var(--text-primary)] text-xs font-bold cursor-pointer disabled:opacity-60 transition-colors"
-                    >
-                      <RefreshCw className="w-4 h-4 text-[var(--pos-text)]" />
-                      <span>{mpAutoBusy ? 'Abriendo...' : 'Suscripción automática MP'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={checkoutBusy !== null || mpAutoBusy}
-                    onClick={() => void handleCheckoutPlan('annual')}
-                    style={{ backgroundColor: 'var(--btn-navy-bg)', color: 'var(--btn-navy-text)' }}
-                    className="flex-1 min-h-[48px] px-5 inline-flex items-center justify-center gap-2 rounded-full text-sm font-bold transition-opacity hover:opacity-92 shadow-xs cursor-pointer disabled:opacity-60"
-                  >
-                    <span>
-                      {checkoutBusy === 'annual'
-                        ? 'Abriendo pago...'
-                        : `Pagar Plan Anual (${planSummary.annualPriceFormatted})`}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <MercadoPagoCheckoutButton
+                    items={[{ id: 'equilibrio_annual', quantity: 1 }]}
+                    defaultEmail={profile.email}
+                    disabled={hasActiveAutoDebit}
+                    label={`Pagar con Mercado Pago (${planSummary.annualPriceFormatted})`}
+                    fullWidth
+                    onSuccess={({ openedInNewTab }) => {
+                      void trackFunnelStepOncePerSession('payment', {
+                        source: 'payment_view',
+                        planType: 'annual',
+                      });
+                      if (openedInNewTab) {
+                        setMpAutoNotice(
+                          'Abrimos Mercado Pago en una pestaña nueva para completar tu pago.'
+                        );
+                      }
+                    }}
+                  />
                 </div>
                 {mpAutoNotice && (
                   <p className="text-xs font-semibold text-[var(--sec-text)]">{mpAutoNotice}</p>
@@ -673,48 +719,42 @@ export const PendingAccessView: React.FC<PendingAccessViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-bold text-[var(--text-primary)]">
                       {isExpired
-                        ? `Renovar suscripción mensual (${planSummary.monthlyPriceFormatted} / mes)`
-                        : `Paso 2 · Paga tu mensualidad (${planSummary.monthlyPriceFormatted} / mes)`}
+                        ? `Reactivar suscripción mensual (${planSummary.monthlyPriceFormatted}/mes)`
+                        : `Paso 2 · Suscripción mensual automática (${planSummary.monthlyPriceFormatted}/mes)`}
                     </p>
                     <span className="text-xs font-semibold text-[var(--accent-strong)]">
-                      {isExpired ? 'Vencida' : 'Mercado Pago activo'}
+                      Débito automático · renovación mensual
                     </span>
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    Usa el link oficial siempre activo de Mercado Pago para pagar los {planSummary.monthlyPriceFormatted} del
-                    mes (<strong>{planSummary.anchorComparisonText}</strong>). Tu comprobante quedará en tu historial y se enviará a{' '}
-                    <strong>{profile.email}</strong>.
+                    El plan mensual{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      se renueva automáticamente cada mes
+                    </strong>{' '}
+                    mediante débito automático de Mercado Pago (
+                    <strong>{planSummary.anchorComparisonText}</strong>). Puedes{' '}
+                    <strong className="text-[var(--text-primary)]">cancelarlo cuando quieras</strong>{' '}
+                    desde <strong>Configuración → Suscripción → Cancelar débito automático</strong>{' '}
+                    o directamente en tu cuenta de Mercado Pago → Suscripciones. Tu suscripción se
+                    asociará a <strong>{profile.email}</strong>.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2.5">
-                    {config.mpRecurringEnabled !== false && (
-                      <button
-                        type="button"
-                        disabled={mpAutoBusy}
-                        onClick={() => void handleRecurringCheckout('monthly')}
-                        className="flex-1 min-h-[48px] px-5 inline-flex items-center justify-center gap-2 rounded-full border border-[var(--sec-border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-soft)] text-[var(--sec-text)] text-xs font-bold cursor-pointer disabled:opacity-60 transition-colors"
-                      >
-                        <RefreshCw className="w-4 h-4" />
-                        <span>
-                          {mpAutoBusy ? 'Abriendo...' : 'Activar débito automático MP'}
-                        </span>
-                      </button>
-                    )}
                     <button
                       type="button"
-                      disabled={checkoutBusy !== null || mpAutoBusy}
-                      onClick={() => void handleCheckoutPlan('monthly')}
+                      disabled={mpAutoBusy || hasActiveAutoDebit}
+                      onClick={() => void handleRecurringCheckout('monthly')}
                       style={{
                         backgroundColor: 'var(--btn-navy-bg)',
                         color: 'var(--btn-navy-text)',
                       }}
-                      className="flex-1 min-h-[48px] px-5 inline-flex items-center justify-center gap-2 rounded-full text-sm font-bold transition-opacity hover:opacity-92 shadow-xs cursor-pointer disabled:opacity-60"
+                      className="w-full min-h-[48px] px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
+                      <RefreshCw className={`w-4 h-4 shrink-0 ${mpAutoBusy ? 'animate-spin' : ''}`} />
                       <span>
-                        {checkoutBusy === 'monthly'
-                          ? 'Abriendo pago...'
-                          : `Pagar Plan Mensual (${planSummary.monthlyPriceFormatted}/mes)`}
+                        {mpAutoBusy
+                          ? 'Abriendo Mercado Pago...'
+                          : `Suscribirme con débito automático (${planSummary.monthlyPriceFormatted}/mes)`}
                       </span>
-                      <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                   {mpAutoNotice && (

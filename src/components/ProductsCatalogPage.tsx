@@ -580,11 +580,11 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
             <span className="text-[11px] font-semibold text-[var(--sec-text)]">
               {isAnnual
                 ? annualDefined
-                  ? 'Plan anual · 12 meses (ahorras $21.890)'
+                  ? 'Pago único 12 meses · no se renueva solo (ahorras $21.890)'
                   : product.annualNoteWhenZero || 'definir precio'
                 : annualDefined
-                  ? `O ${formatCatalogClp(effectiveAnnualPrice)} / año`
-                  : 'Suscripción mensual'}
+                  ? `Débito automático mensual · cancelable cuando quieras (o anual ${formatCatalogClp(effectiveAnnualPrice)} pago único)`
+                  : 'Débito automático mensual · cancelable cuando quieras'}
             </span>
           </div>
 
@@ -731,7 +731,7 @@ export const ProductsCatalogPage: React.FC<ProductsCatalogPageProps> = ({
                     Paga en CLP con Mercado Pago
                   </p>
                   <p className="text-[var(--text-secondary)] leading-relaxed mt-0.5">
-                    Suscripción mensual flexible o pago único sin mensualidades.
+                    Mensual con débito automático (cancelable cuando quieras); Anual, Excel y Presupuesto en pago único.
                   </p>
                 </div>
               </div>

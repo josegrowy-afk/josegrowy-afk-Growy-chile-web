@@ -50,6 +50,11 @@ import { FaqAndSupportView } from './components/FaqAndSupportView';
 import { LandingPage } from './components/LandingPage';
 import { OnboardingTourModal } from './components/OnboardingTourModal';
 import { PendingAccessView } from './components/PendingAccessView';
+import {
+  PaymentReturnPage,
+  type PaymentReturnRouteKind,
+} from './components/PaymentReturnPage';
+import { fetchServerAccessStatus } from './services/mercadoPagoOrdersClient';
 import { ProblemReportPanel } from './components/ProblemReportPanel';
 import { ProductsCatalogPage } from './components/ProductsCatalogPage';
 import { type ExcelReturnStatus } from './components/EquilibrioLiteExcelSection';
@@ -219,12 +224,28 @@ function AppContent() {
       return false;
     }
   });
+  const [paymentReturnRoute, setPaymentReturnRoute] = useState<PaymentReturnRouteKind | null>(
+    () => {
+      try {
+        const normalized = window.location.pathname.replace(/\/+$/, '') || '/';
+        if (normalized === '/pago/exito') return 'exito';
+        if (normalized === '/pago/error') return 'error';
+        if (normalized === '/pago/pendiente') return 'pendiente';
+        return null;
+      } catch {
+        return null;
+      }
+    }
+  );
   const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(() => {
     try {
       const normalized = window.location.pathname.replace(/\/+$/, '') || '/';
       return (
         normalized !== '/' &&
         normalized !== '/index.html' &&
+        normalized !== '/pago/exito' &&
+        normalized !== '/pago/error' &&
+        normalized !== '/pago/pendiente' &&
         !normalized.startsWith('/__/')
       );
     } catch {
@@ -275,14 +296,46 @@ function AppContent() {
     }
   };
 
+  const [serverAccessOverride, setServerAccessOverride] = useState<{
+    isExpired: boolean;
+    allowed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!authUid || !profile || profile.role === 'admin') {
+      setServerAccessOverride(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchServerAccessStatus().then((status) => {
+      if (cancelled || !status) return;
+      setServerAccessOverride({
+        isExpired: status.isExpired,
+        allowed: status.allowed,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authUid,
+    profile?.accessStatus,
+    profile?.nextPaymentDueAt,
+    profile?.mpSubscriptionStatus,
+    profile?.autoRenewEnabled,
+  ]);
+
   const subStatus = getSubscriptionStatus(profile);
+  const effectiveIsExpired = serverAccessOverride
+    ? serverAccessOverride.isExpired
+    : subStatus.isExpired;
   const pbStatus = getPersonalBudgetAccessStatus(profile);
   const pushNotifications = usePushNotifications(profile);
   const isFormalActive = Boolean(
     ((import.meta.env.DEV && designSystemMode) ||
       (authUid &&
         profile?.accessStatus === 'active' &&
-        !subStatus.isExpired &&
+        !effectiveIsExpired &&
         !showLandingExplicit)) &&
       colorTone === 'formal'
   );
@@ -1254,6 +1307,26 @@ function AppContent() {
     );
   }
 
+  // Rutas de retorno de Mercado Pago (/pago/exito, /pago/error, /pago/pendiente)
+  if (paymentReturnRoute) {
+    return (
+      <GrowyMotionRoot>
+        <PaymentReturnPage
+          routeKind={paymentReturnRoute}
+          onGoHome={() => {
+            try {
+              window.history.replaceState({}, document.title, '/');
+            } catch {
+              // Ignorar
+            }
+            setPaymentReturnRoute(null);
+          }}
+        />
+        <OfflineIndicator />
+      </GrowyMotionRoot>
+    );
+  }
+
   // Ruta desconocida (404 amable con mascota sorprendida)
   if (isNotFoundRoute) {
     return (
@@ -1562,13 +1635,13 @@ function AppContent() {
   }
 
   // 2. Pantalla de acceso pendiente, vencido o suspendido (solo para usuarios autenticados no administradores)
-  if (!subStatus.isExemptAdmin && (profile.accessStatus !== 'active' || subStatus.isExpired)) {
+  if (!subStatus.isExemptAdmin && (profile.accessStatus !== 'active' || effectiveIsExpired)) {
     return (
       <GrowyMotionRoot>
         <PendingAccessView
           profile={profile}
           config={appConfig}
-          isExpired={subStatus.isExpired}
+          isExpired={effectiveIsExpired}
           mpVerificationNotice={mpVerificationNotice}
           onSignOut={handleSignOut}
           onOpenPersonalBudget={() => setShowPersonalBudgetPublic(true)}
@@ -1643,9 +1716,10 @@ function AppContent() {
                 <CraftPatternDivider variant="kambiru" />
 
                 <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                  ¿Qué día de cada mes prefieres pagar tu suscripción de <strong>$5.990</strong>? Te
-                  recordaremos antes de esa fecha; al llegar tu día de vencimiento sin pago, la página
-                  dejará de funcionar hasta que pagues con el link de Mercado Pago.
+                  ¿Qué día de cada mes prefieres realizar tu pago de <strong>$5.990</strong>? Es un
+                  pago único por período y <strong>no se renueva solo</strong>: te recordaremos
+                  antes de vencer y, si llega la fecha sin pago, el acceso se pausará hasta que
+                  pagues en Mercado Pago.
                 </p>
 
               <div className="grid grid-cols-3 gap-3">
@@ -2285,24 +2359,24 @@ function AppContent() {
                   <CalendarCheck className="w-4 h-4 shrink-0 mt-0.5" />
                   {subStatus.isAnnual ? (
                     <p className="leading-relaxed">
-                      <strong>Recordatorio de renovación anual ({planSummary.annualPriceFormatted}):</strong> tus 12 meses de
+                      <strong>Recordatorio de vencimiento anual ({planSummary.annualPriceFormatted}):</strong> tus 12 meses de
                       acceso completo finalizan{' '}
                       {subStatus.daysUntilDue === 1
                         ? 'mañana'
                         : `en ${subStatus.daysUntilDue} días`}{' '}
-                      (<strong>{formatISODateSpanish(subStatus.nextDueISO)}</strong>). Al vencer los
-                      12 meses, la página bloqueará las funciones hasta que renueves mensual ({planSummary.monthlyPriceFormatted}) o
+                      (<strong>{formatISODateSpanish(subStatus.nextDueISO)}</strong>). <strong>No se renueva solo:</strong> al vencer los
+                      12 meses, la página pausará las funciones hasta que decidas volver a pagar mensual ({planSummary.monthlyPriceFormatted}) o
                       anual ({planSummary.annualPriceFormatted}).
                     </p>
                   ) : (
                     <p className="leading-relaxed">
-                      <strong>Recordatorio de pago mensual ({planSummary.monthlyPriceFormatted}):</strong> tu fecha de pago (día{' '}
+                      <strong>Recordatorio de vencimiento mensual ({planSummary.monthlyPriceFormatted}):</strong> tu mes de acceso (día{' '}
                       {subStatus.billingDay}) vence{' '}
                       {subStatus.daysUntilDue === 1
                         ? 'mañana'
                         : `en ${subStatus.daysUntilDue} días`}{' '}
-                      (<strong>{formatISODateSpanish(subStatus.nextDueISO)}</strong>). Al llegar esa
-                      fecha, la página dejará de funcionar hasta que pagues con Mercado Pago (o
+                      (<strong>{formatISODateSpanish(subStatus.nextDueISO)}</strong>). <strong>No se renueva solo:</strong> al llegar esa
+                      fecha, la página se pausará hasta que pagues con Mercado Pago (o
                       aproveches el Plan Anual de {planSummary.annualPriceFormatted} y ahorres {planSummary.savingsFormatted}).
                     </p>
                   )}

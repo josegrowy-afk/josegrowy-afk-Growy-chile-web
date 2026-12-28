@@ -274,13 +274,13 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   heroSubtitle:
     'Growy te explica tus cifras de forma simple, para que te dediques a hacer crecer lo que imaginas.',
   guaranteeText:
-    'Elige $5.990/mes o $49.990/año (12 meses) en Mercado Pago. Al vencer el mes o el año, el acceso se pausa hasta renovar con tu link de pago.',
+    'Elige pago único de $5.990 (1 mes) o $49.990 (12 meses) en Mercado Pago. No se renueva solo: al vencer el período, el acceso se pausa hasta que decidas volver a pagar.',
   refundGuaranteeText: '',
   whatsappUrl: '',
   testimonials: [],
   contactEmail: BOOTSTRAPPED_ADMIN_EMAIL,
   welcomeMessage:
-    'Bienvenido a Growy. Activa tu acceso a Equilibrio eligiendo tu plan mensual ($5.990/mes) o anual ($49.990/año) o ingresando tu código.',
+    'Bienvenido a Growy. Activa tu acceso a Equilibrio con pago único de 1 mes ($5.990) o 12 meses ($49.990) —sin renovación automática— o ingresando tu código.',
   announcementText: '',
   announcementActive: false,
   excelProductName: 'Equilibrio Lite Excel',
@@ -335,7 +335,7 @@ export const DEFAULT_FAQS: Array<Omit<FaqItem, 'createdAt' | 'updatedAt'>> = [
     id: 'faq-pago-unico',
     question: '¿Cuánto cuesta Equilibrio y qué pasa cuando vence el mes o el año?',
     answer:
-      'Puedes elegir Plan Mensual por $5.990 al mes (escogiendo fecha de pago los días 5, 15 o 30) o Plan Anual por $49.990 por 12 meses completos (ahorras $21.890 frente al valor mensual). Al cumplirse tu ciclo mensual o los 12 meses del plan anual, la página bloquea el acceso y te muestra los enlaces de pago de Mercado Pago para renovar en modalidad mensual o anual.',
+      'Puedes elegir Plan Mensual ($5.990 por 1 mes) o Plan Anual ($49.990 por 12 meses, ahorras $21.890). Ambos son pagos únicos sin renovación automática: no se renuevan solos. Al cumplirse el mes o los 12 meses, el acceso se pausa hasta que elijas volver a pagar con Mercado Pago.',
     category: 'pagos',
     order: 5,
     published: true,
@@ -2840,29 +2840,25 @@ export async function createMercadoPagoRecurringCheckout(params: {
         backUrl: params.backUrl,
       }),
     });
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       mode?: 'preapproval' | 'manual_fallback';
       initPoint?: string;
       fallbackUrl?: string;
       preapprovalId?: string;
       message?: string;
+      error?: string;
     };
 
+    if (!res.ok) {
+      throw new Error(
+        data.error ||
+          'No pudimos iniciar el débito automático mensual en Mercado Pago. Intenta nuevamente.'
+      );
+    }
+
     if (data.mode === 'preapproval' && data.initPoint) {
-      if (data.preapprovalId) {
-        try {
-          await updateDoc(doc(db, 'users', params.profile.uid), {
-            mpPreapprovalId: clampStr(data.preapprovalId, 120),
-            mpSubscriptionStatus: 'pending' as MpSubscriptionStatus,
-            autoRenewEnabled: true,
-            planType: params.planType,
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Ignorar si falla actualización secundaria
-        }
-      }
+      // El servidor persiste mpPreapprovalId y mpSubscriptionStatus='pending' vía Admin SDK.
       return {
         ok: true,
         mode: 'preapproval',
@@ -2870,7 +2866,7 @@ export async function createMercadoPagoRecurringCheckout(params: {
         preapprovalId: data.preapprovalId,
         message:
           data.message ||
-          'Redirigiendo a Mercado Pago para autorizar tu suscripción automática.',
+          'Redirigiendo a Mercado Pago para autorizar tu suscripción automática mensual.',
       };
     }
 
@@ -2882,13 +2878,15 @@ export async function createMercadoPagoRecurringCheckout(params: {
         data.message ||
         'Abrimos el link directo de Mercado Pago como respaldo (si prefieres, también puedes activar con código de acceso).',
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message && !/fetch/i.test(err.message)) {
+      throw err;
+    }
     return {
       ok: true,
       mode: 'manual_fallback',
       checkoutUrl: fallbackUrl,
-      message:
-        'Abrimos el link manual oficial de Mercado Pago como respaldo.',
+      message: 'Abrimos el link manual oficial de Mercado Pago como respaldo.',
     };
   }
 }

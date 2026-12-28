@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   ANNUAL_PRICE_CLP,
   buildReceiptNumber,
@@ -15,10 +14,16 @@ import {
 } from '../src/finance/subscription';
 import type { BillingDay, DiscountPercent, PlanType } from '../src/types/finance';
 import {
-  getFirebaseAdminContext,
   getPublicAppBaseUrl,
   isAdminCredentialError,
 } from './excelDelivery';
+import {
+  ensureServerPaymentFirestore,
+  getTokenVerifierAuth,
+  isServerSessionError,
+  ServerFieldValue,
+  type ServerFirestoreDb,
+} from './firebaseServerClient';
 
 export type EquilibrioOrderStatus =
   | 'pendiente'
@@ -97,8 +102,8 @@ export async function verifyAuthenticatedUserRequest(req: Request): Promise<
   }
 
   try {
-    const { auth } = getFirebaseAdminContext();
-    const decoded = await auth.verifyIdToken(idToken);
+    const verifierAuth = getTokenVerifierAuth();
+    const decoded = await verifierAuth.verifyIdToken(idToken);
     if (decoded.email_verified !== true) {
       return {
         ok: false,
@@ -222,7 +227,7 @@ export function verifyMercadoPagoWebhookSignature(params: {
   return { ok: true, verifiedWithSecret: false };
 }
 
-export async function readEquilibrioPricingFromFirestore(db?: Firestore): Promise<{
+export async function readEquilibrioPricingFromFirestore(db?: ServerFirestoreDb): Promise<{
   monthlyPriceClp: number;
   annualPriceClp: number;
   monthlyPaymentUrl: string;
@@ -270,7 +275,7 @@ export async function readEquilibrioPricingFromFirestore(db?: Firestore): Promis
   }
 }
 
-export async function readPersonalBudgetPricingFromFirestore(db?: Firestore): Promise<{
+export async function readPersonalBudgetPricingFromFirestore(db?: ServerFirestoreDb): Promise<{
   priceClp: number;
   priceLabel: string;
   subscriptionUrl: string;
@@ -336,9 +341,9 @@ export async function createEquilibrioCheckoutOrder(params: {
         ? 5
         : undefined;
 
-  let db: Firestore | undefined;
+  let db: ServerFirestoreDb | undefined;
   try {
-    db = getFirebaseAdminContext().db;
+    db = (await ensureServerPaymentFirestore()).db;
   } catch {
     db = undefined;
   }
@@ -367,8 +372,8 @@ export async function createEquilibrioCheckoutOrder(params: {
         planType: isAnnual ? 'annual' : 'monthly',
         amountCLP,
         status: 'pendiente',
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
+        createdAt: ServerFieldValue.serverTimestamp(),
+        updatedAt: ServerFieldValue.serverTimestamp(),
       };
       if (safeBillingDay) {
         orderPayload.billingDay = safeBillingDay;
@@ -379,7 +384,7 @@ export async function createEquilibrioCheckoutOrder(params: {
       }
       await db.collection('equilibrioOrders').doc(orderId).set(orderPayload);
     } catch (err) {
-      if (!isAdminCredentialError(err)) {
+      if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
         console.warn('[Equilibrio Checkout] No se pudo guardar orden en Firestore:', err);
       }
     }
@@ -499,9 +504,9 @@ export async function createPersonalBudgetCheckoutOrder(params: {
   message: string;
 }> {
   const orderId = `pb_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
-  let db: Firestore | undefined;
+  let db: ServerFirestoreDb | undefined;
   try {
-    db = getFirebaseAdminContext().db;
+    db = (await ensureServerPaymentFirestore()).db;
   } catch {
     db = undefined;
   }
@@ -534,8 +539,8 @@ export async function createPersonalBudgetCheckoutOrder(params: {
         planType: 'monthly',
         amountCLP,
         status: 'pendiente',
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
+        createdAt: ServerFieldValue.serverTimestamp(),
+        updatedAt: ServerFieldValue.serverTimestamp(),
       };
       if (params.coupon) {
         orderPayload.couponCode = params.coupon.code;
@@ -543,7 +548,7 @@ export async function createPersonalBudgetCheckoutOrder(params: {
       }
       await db.collection('equilibrioOrders').doc(orderId).set(orderPayload);
     } catch (err) {
-      if (!isAdminCredentialError(err)) {
+      if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
         console.warn('[PersonalBudget Checkout] No se pudo guardar orden en Firestore:', err);
       }
     }
@@ -836,7 +841,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
     };
   }
 
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const processedDocId = `mp_${cleanPaymentId}`;
   const processedRef = db.collection('processedPayments').doc(processedDocId);
   const userRef = db.collection('users').doc(params.uid);
@@ -914,7 +919,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       personalBudgetAccessStatus: 'active',
       personalBudgetNextPaymentDueAt: pbNextDue,
       personalBudgetLastPaymentAt: nowISO,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     };
     if (params.planType === 'monthly') {
       userUpdate.billingDay = effectiveBillingDay;
@@ -937,8 +942,8 @@ export async function activateEquilibrioPaymentIdempotent(params: {
         params.planType === 'annual'
           ? 'Plan Anual 12 meses + Presupuesto Personal gratis · Activación automática Mercado Pago'
           : `Plan Mensual (día ${effectiveBillingDay}) + Presupuesto Personal gratis · Activación automática Mercado Pago`,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
 
     let orderCouponCode: string | undefined;
@@ -954,7 +959,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
           mpPaymentId: cleanPaymentId,
           paidAt: nowISO,
           nextPaymentDueAt: nextDue,
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       }
     }
@@ -972,7 +977,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
       outcome: 'activated',
       nextPaymentDueAt: nextDue,
       processedAt: nowISO,
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
     });
 
     return {
@@ -1022,7 +1027,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
           receiptStatus: 'enviado_correo',
           receiptSentTo: txOutcome.email.slice(0, 160),
           receiptSentAt: new Date().toISOString(),
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       } catch {
         // Silencioso si ya quedó registrado el historial
@@ -1036,8 +1041,8 @@ export async function activateEquilibrioPaymentIdempotent(params: {
         .collection('discountCoupons')
         .doc(txOutcome.couponCode)
         .update({
-          usageCount: FieldValue.increment(1),
-          updatedAt: FieldValue.serverTimestamp(),
+          usageCount: ServerFieldValue.increment(1),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
     } catch {
       // No bloquear activación si falla contador secundario
@@ -1054,7 +1059,7 @@ export async function activateEquilibrioPaymentIdempotent(params: {
         0,
         400
       ),
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
     });
   } catch {
     // No bloquear activación si falla bitácora secundaria
@@ -1094,7 +1099,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
     };
   }
 
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const processedDocId = `mp_pb_${cleanPaymentId}`;
   const processedRef = db.collection('processedPayments').doc(processedDocId);
   const userRef = db.collection('users').doc(params.uid);
@@ -1143,7 +1148,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
       personalBudgetAccessStatus: 'active',
       personalBudgetNextPaymentDueAt: nextDue,
       personalBudgetLastPaymentAt: nowISO,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
 
     tx.set(paymentHistoryRef, {
@@ -1158,8 +1163,8 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
       receiptStatus: 'disponible_descarga',
       receiptNumber,
       notes: 'Producto 02: Presupuesto Personal ($990/mes) · Activación Mercado Pago',
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
 
     let orderCouponCode: string | undefined;
@@ -1175,7 +1180,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
           mpPaymentId: cleanPaymentId,
           paidAt: nowISO,
           nextPaymentDueAt: nextDue,
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       }
     }
@@ -1193,7 +1198,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
       outcome: 'activated',
       nextPaymentDueAt: nextDue,
       processedAt: nowISO,
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
     });
 
     return {
@@ -1241,7 +1246,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
           receiptStatus: 'enviado_correo',
           receiptSentTo: txOutcome.email.slice(0, 160),
           receiptSentAt: new Date().toISOString(),
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       } catch {
         // Silencioso
@@ -1255,8 +1260,8 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
         .collection('discountCoupons')
         .doc(txOutcome.couponCode)
         .update({
-          usageCount: FieldValue.increment(1),
-          updatedAt: FieldValue.serverTimestamp(),
+          usageCount: ServerFieldValue.increment(1),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
     } catch {
       // Silencioso
@@ -1273,7 +1278,7 @@ export async function activatePersonalBudgetPaymentIdempotent(params: {
         0,
         400
       ),
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: ServerFieldValue.serverTimestamp(),
     });
   } catch {
     // Silencioso
@@ -1295,33 +1300,34 @@ export async function recordUnmatchedPaymentInFirestore(params: {
   status: string;
   reason: string;
   externalReference?: string;
+  deps?: { db?: ServerFirestoreDb };
 }): Promise<void> {
   const cleanPaymentId = params.mpPaymentId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
   if (!cleanPaymentId) return;
   try {
-    const { db } = getFirebaseAdminContext();
+    const db = params.deps?.db ?? (await ensureServerPaymentFirestore()).db;
     const processedDocId = `mp_${cleanPaymentId}`;
-    await db
-      .collection('processedPayments')
-      .doc(processedDocId)
-      .set(
-        {
-          id: processedDocId,
-          mpPaymentId: cleanPaymentId,
-          productCode: 'equilibrio',
-          email: (params.payerEmail || '').toLowerCase().slice(0, 160),
-          ...(params.externalReference ? { orderId: params.externalReference.slice(0, 128) } : {}),
-          amountCLP: Math.max(0, Math.round(params.amountCLP)),
-          status: params.status.slice(0, 40),
-          outcome: 'unmatched_email',
-          reason: params.reason.slice(0, 240),
-          processedAt: new Date().toISOString(),
-          createdAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+    const processedRef = db.collection('processedPayments').doc(processedDocId);
+    const existingSnap = await processedRef.get();
+    // Si ya existe el registro, nunca sobrescribir createdAt ni pisar un pago ya activado o revocado.
+    if (existingSnap.exists) {
+      return;
+    }
+    await processedRef.set({
+      id: processedDocId,
+      mpPaymentId: cleanPaymentId,
+      productCode: 'equilibrio',
+      email: (params.payerEmail || '').toLowerCase().slice(0, 160),
+      ...(params.externalReference ? { orderId: params.externalReference.slice(0, 128) } : {}),
+      amountCLP: Math.max(0, Math.round(params.amountCLP)),
+      status: params.status.slice(0, 40),
+      outcome: 'unmatched_email',
+      reason: params.reason.slice(0, 240),
+      processedAt: new Date().toISOString(),
+      createdAt: ServerFieldValue.serverTimestamp(),
+    });
   } catch {
-    // No bloquear webhook si Admin SDK no tiene permisos locales
+    // No bloquear webhook si la sesión técnica no está disponible
   }
 }
 
@@ -1333,10 +1339,11 @@ export async function handleEquilibrioNonApprovedStatus(params: {
   payerEmail?: string;
   amountCLP?: number;
   isPreapprovalEvent?: boolean;
+  deps?: { db?: ServerFirestoreDb };
 }): Promise<{ handled: boolean; action: 'revoked' | 'marked_rejected' | 'pending' | 'ignored' }> {
   const cleanStatus = params.mpStatus.toLowerCase();
   const cleanPaymentId = params.mpPaymentId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
-  const { db } = getFirebaseAdminContext();
+  const db = params.deps?.db ?? (await ensureServerPaymentFirestore()).db;
   const nowISO = new Date().toISOString();
 
   let targetUid = params.uidHint;
@@ -1413,30 +1420,27 @@ export async function handleEquilibrioNonApprovedStatus(params: {
 
   if (cleanStatus === 'refunded' || cleanStatus === 'charged_back') {
     if (detectedProductCode === 'excel_lite' && targetOrderId?.startsWith('exl_')) {
-      await db
-        .collection('excelOrders')
-        .doc(targetOrderId)
-        .set(
-          {
-            status: 'anulada',
-            lastError: `Pago ${cleanStatus} en Mercado Pago (${cleanPaymentId || 'sin-id'})`,
-          },
-          { merge: true }
-        );
+      const excelOrderRef = db.collection('excelOrders').doc(targetOrderId);
+      const excelOrderSnap = await excelOrderRef.get();
+      if (excelOrderSnap.exists) {
+        await excelOrderRef.update({
+          status: 'anulada',
+          lastError: `Pago ${cleanStatus} en Mercado Pago (${cleanPaymentId || 'sin-id'})`.slice(0, 400),
+        });
+      }
     }
 
     if (targetOrderId && (targetOrderId.startsWith('eq_') || targetOrderId.startsWith('pb_'))) {
-      await db
-        .collection('equilibrioOrders')
-        .doc(targetOrderId)
-        .set(
-          {
-            status: 'reembolsada',
-            lastError: `Pago marcado como ${cleanStatus} en Mercado Pago`,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
+      const eqOrderRef = db.collection('equilibrioOrders').doc(targetOrderId);
+      const eqOrderSnap = await eqOrderRef.get();
+      // Nunca crear una orden incompleta si no existía previamente
+      if (eqOrderSnap.exists) {
+        await eqOrderRef.update({
+          status: 'reembolsada',
+          lastError: `Pago marcado como ${cleanStatus} en Mercado Pago`.slice(0, 400),
+          updatedAt: ServerFieldValue.serverTimestamp(),
+        });
+      }
     }
 
     if (cleanPaymentId) {
@@ -1444,25 +1448,31 @@ export async function handleEquilibrioNonApprovedStatus(params: {
         detectedProductCode === 'personal_budget'
           ? `mp_pb_${cleanPaymentId}`
           : `mp_${cleanPaymentId}`;
-      await db
-        .collection('processedPayments')
-        .doc(procId)
-        .set(
-          {
-            id: procId,
-            mpPaymentId: cleanPaymentId,
-            productCode: detectedProductCode,
-            ...(targetUid ? { uid: targetUid } : {}),
-            ...(params.payerEmail ? { email: params.payerEmail.toLowerCase().slice(0, 160) } : {}),
-            ...(targetOrderId ? { orderId: targetOrderId } : {}),
-            amountCLP: Math.max(0, Math.round(params.amountCLP ?? 0)),
-            status: cleanStatus,
-            outcome: 'revoked',
-            processedAt: nowISO,
-            createdAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
+      const procRef = db.collection('processedPayments').doc(procId);
+      const procSnap = await procRef.get();
+      if (procSnap.exists) {
+        // Conservar createdAt, id y mpPaymentId para cumplir allow update en las reglas
+        await procRef.update({
+          status: cleanStatus,
+          outcome: 'revoked',
+          processedAt: nowISO,
+          reason: `Pago ${cleanStatus} en Mercado Pago`.slice(0, 240),
+        });
+      } else {
+        await procRef.set({
+          id: procId,
+          mpPaymentId: cleanPaymentId,
+          productCode: detectedProductCode,
+          ...(targetUid ? { uid: targetUid } : {}),
+          ...(params.payerEmail ? { email: params.payerEmail.toLowerCase().slice(0, 160) } : {}),
+          ...(targetOrderId ? { orderId: targetOrderId } : {}),
+          amountCLP: Math.max(0, Math.round(params.amountCLP ?? 0)),
+          status: cleanStatus,
+          outcome: 'revoked',
+          processedAt: nowISO,
+          createdAt: ServerFieldValue.serverTimestamp(),
+        });
+      }
     }
 
     if (targetUid && detectedProductCode === 'personal_budget') {
@@ -1473,7 +1483,7 @@ export async function handleEquilibrioNonApprovedStatus(params: {
         if (u.role !== 'admin' && !isComplimentaryClientEmail(u.email)) {
           await userRef.update({
             personalBudgetAccessStatus: 'revoked',
-            updatedAt: FieldValue.serverTimestamp(),
+            updatedAt: ServerFieldValue.serverTimestamp(),
           });
         }
       }
@@ -1490,7 +1500,7 @@ export async function handleEquilibrioNonApprovedStatus(params: {
           const revokeUpdate: Record<string, unknown> = {
             accessStatus: 'revoked',
             paymentReference: `Reembolso/Contracargo MP-${cleanPaymentId}`.slice(0, 120),
-            updatedAt: FieldValue.serverTimestamp(),
+            updatedAt: ServerFieldValue.serverTimestamp(),
           };
           if (u.personalBudgetSubscriptionStatus !== 'authorized') {
             revokeUpdate.personalBudgetAccessStatus = 'revoked';
@@ -1506,7 +1516,7 @@ export async function handleEquilibrioNonApprovedStatus(params: {
                 0,
                 400
               ),
-              createdAt: FieldValue.serverTimestamp(),
+              createdAt: ServerFieldValue.serverTimestamp(),
             });
           } catch {
             // Silencioso si falla bitácora secundaria
@@ -1528,13 +1538,13 @@ export async function handleEquilibrioNonApprovedStatus(params: {
       if (detectedProductCode === 'personal_budget') {
         await userRef.update({
           personalBudgetSubscriptionStatus: cleanStatus === 'paused' ? 'paused' : 'cancelled',
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       } else {
         await userRef.update({
           mpSubscriptionStatus: cleanStatus === 'paused' ? 'paused' : 'cancelled',
           autoRenewEnabled: false,
-          updatedAt: FieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       }
     }
@@ -1543,17 +1553,16 @@ export async function handleEquilibrioNonApprovedStatus(params: {
 
   if (cleanStatus === 'rejected' || cleanStatus === 'cancelled') {
     if (targetOrderId && (targetOrderId.startsWith('eq_') || targetOrderId.startsWith('pb_'))) {
-      await db
-        .collection('equilibrioOrders')
-        .doc(targetOrderId)
-        .set(
-          {
-            status: 'rechazada',
-            lastError: `Pago ${cleanStatus} en Mercado Pago`,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
+      const eqOrderRef = db.collection('equilibrioOrders').doc(targetOrderId);
+      const eqOrderSnap = await eqOrderRef.get();
+      // Nunca crear una orden incompleta si no existía previamente
+      if (eqOrderSnap.exists) {
+        await eqOrderRef.update({
+          status: 'rechazada',
+          lastError: `Pago ${cleanStatus} en Mercado Pago`.slice(0, 400),
+          updatedAt: ServerFieldValue.serverTimestamp(),
+        });
+      }
     }
     return { handled: true, action: 'marked_rejected' };
   }
@@ -1585,7 +1594,7 @@ export async function resolveEquilibrioTargetForApprovedPayment(params: {
     }
   | { found: false; reason: string }
 > {
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const pricing = await readEquilibrioPricingFromFirestore(db);
   const pbPricing = await readPersonalBudgetPricingFromFirestore(db);
   const extRef = (params.externalReference || '').trim();

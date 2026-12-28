@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   ANNUAL_PRICE_CLP,
   calculateDiscountedClp,
@@ -19,12 +18,17 @@ import type {
 import {
   fulfillExcelOrderIdempotent,
   generateUniqueLicenseId,
-  getFirebaseAdminContext,
   getPublicAppBaseUrl,
   isAdminCredentialError,
   readAppletConfig,
   readExcelConfigFromFirestore,
 } from './excelDelivery';
+import {
+  ensureServerPaymentFirestore,
+  isServerSessionError,
+  ServerFieldValue,
+  type ServerFirestoreDb,
+} from './firebaseServerClient';
 import {
   activateEquilibrioPaymentIdempotent,
   activatePersonalBudgetPaymentIdempotent,
@@ -127,7 +131,7 @@ export async function validateCouponForCheckout(rawCode: string): Promise<
   } | null = null;
 
   try {
-    const { db } = getFirebaseAdminContext();
+    const { db } = await ensureServerPaymentFirestore();
     const snap = await db.collection('discountCoupons').doc(code).get();
     if (snap.exists) {
       data = (snap.data() ?? null) as typeof data;
@@ -138,7 +142,7 @@ export async function validateCouponForCheckout(rawCode: string): Promise<
       };
     }
   } catch (err) {
-    if (isAdminCredentialError(err)) {
+    if (isServerSessionError(err) || isAdminCredentialError(err)) {
       const restFields = await fetchDocumentViaRestPublic('discountCoupons', code);
       if (!restFields) {
         return {
@@ -185,7 +189,7 @@ export async function validateCouponForCheckout(rawCode: string): Promise<
 }
 
 export async function incrementCouponUsageBestEffort(
-  db: Firestore | undefined,
+  db: ServerFirestoreDb | undefined,
   rawCode?: string | null
 ): Promise<void> {
   if (!db || !rawCode) return;
@@ -196,8 +200,8 @@ export async function incrementCouponUsageBestEffort(
     const snap = await ref.get();
     if (!snap.exists) return;
     await ref.update({
-      usageCount: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
+      usageCount: ServerFieldValue.increment(1),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
   } catch {
     // No bloquear confirmación de pago si falla el contador de cupón
@@ -217,9 +221,9 @@ export async function readCatalogPricingWithFallback(): Promise<{
   personalBudgetPriceLabel: string;
   personalBudgetSubscriptionUrl: string;
 }> {
-  let db: Firestore | undefined;
+  let db: ServerFirestoreDb | undefined;
   try {
-    db = getFirebaseAdminContext().db;
+    db = (await ensureServerPaymentFirestore()).db;
     const [eq, ex, pb] = await Promise.all([
       readEquilibrioPricingFromFirestore(db),
       readExcelConfigFromFirestore(db),
@@ -513,9 +517,9 @@ export async function createCartCheckoutSession(params: {
     ? `pb_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`
     : undefined;
 
-  let db: Firestore | undefined;
+  let db: ServerFirestoreDb | undefined;
   try {
-    db = getFirebaseAdminContext().db;
+    db = (await ensureServerPaymentFirestore()).db;
   } catch {
     db = undefined;
   }
@@ -552,7 +556,7 @@ export async function createCartCheckoutSession(params: {
             : {}),
           licenseId: generatedLicenseId,
           termsAcceptedAt: new Date().toISOString(),
-          createdAt: FieldValue.serverTimestamp(),
+          createdAt: ServerFieldValue.serverTimestamp(),
           deliveryAttempts: 0,
         });
       }
@@ -577,8 +581,8 @@ export async function createCartCheckoutSession(params: {
               }
             : {}),
           status: 'pendiente',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
+          createdAt: ServerFieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       }
 
@@ -599,8 +603,8 @@ export async function createCartCheckoutSession(params: {
               }
             : {}),
           status: 'pendiente',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
+          createdAt: ServerFieldValue.serverTimestamp(),
+          updatedAt: ServerFieldValue.serverTimestamp(),
         });
       }
 
@@ -629,11 +633,11 @@ export async function createCartCheckoutSession(params: {
         ...(exlOrderId ? { excelOrderId: exlOrderId } : {}),
         ...(pbOrderId ? { personalBudgetOrderId: pbOrderId } : {}),
         ...(generatedLicenseId ? { licenseId: generatedLicenseId } : {}),
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
+        createdAt: ServerFieldValue.serverTimestamp(),
+        updatedAt: ServerFieldValue.serverTimestamp(),
       });
     } catch (err) {
-      if (!isAdminCredentialError(err)) {
+      if (!isServerSessionError(err) && !isAdminCredentialError(err)) {
         console.warn('[Cart Checkout] Error guardando orden en Firestore:', err);
       }
     }
@@ -810,7 +814,7 @@ export async function fulfillCartOrderIdempotent(params: {
   licenseId?: string;
   message: string;
 }> {
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const cartRef = db.collection('cartOrders').doc(params.cartOrderId);
   const cartSnap = await cartRef.get();
   if (!cartSnap.exists) {
@@ -922,7 +926,7 @@ export async function fulfillCartOrderIdempotent(params: {
           status: 'approved',
           outcome: 'activated',
           processedAt: nowISO,
-          createdAt: FieldValue.serverTimestamp(),
+          createdAt: ServerFieldValue.serverTimestamp(),
         },
         { merge: true }
       );
@@ -936,7 +940,7 @@ export async function fulfillCartOrderIdempotent(params: {
     ...(cleanPaymentId ? { mpPaymentId: cleanPaymentId } : {}),
     ...(licenseId ? { licenseId } : {}),
     paidAt: cartOrder.paidAt || nowISO,
-    updatedAt: FieldValue.serverTimestamp(),
+    updatedAt: ServerFieldValue.serverTimestamp(),
   });
 
   if (!cartOrder.paidAt && cartOrder.couponCode) {
@@ -987,7 +991,7 @@ export async function handleCartNonApprovedStatus(params: {
   payerEmail?: string;
   amountCLP?: number;
 }): Promise<{ handled: boolean; action: string }> {
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const cartRef = db.collection('cartOrders').doc(params.cartOrderId);
   const snap = await cartRef.get();
   if (!snap.exists) return { handled: false, action: 'ignored' };
@@ -999,7 +1003,7 @@ export async function handleCartNonApprovedStatus(params: {
     await cartRef.update({
       status: 'reembolsada',
       lastError: `Pago ${cleanStatus} en Mercado Pago`,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
     if (cartOrder.excelOrderId) {
       await db
@@ -1042,7 +1046,7 @@ export async function handleCartNonApprovedStatus(params: {
     await cartRef.update({
       status: 'rechazada',
       lastError: `Pago ${cleanStatus} en Mercado Pago`,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: ServerFieldValue.serverTimestamp(),
     });
     return { handled: true, action: 'marked_rejected' };
   }
@@ -1069,7 +1073,7 @@ export async function verifyCartOrderFromReturn(params: {
   licenseId?: string;
   message: string;
 }> {
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const snap = await db.collection('cartOrders').doc(params.orderId).get();
   if (!snap.exists) {
     return { ok: false, status: 'not_found', message: 'No encontramos esa orden de compra.' };

@@ -4,8 +4,15 @@ import path from 'node:path';
 import type { Request } from 'express';
 import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import JSZip from 'jszip';
+import {
+  ensureServerPaymentFirestore,
+  getTokenVerifierAuth,
+  isServerSessionError,
+  ServerFieldValue,
+  type ServerFirestoreDb,
+} from './firebaseServerClient';
 
 export type ExcelOrderStatus =
   | 'pendiente'
@@ -332,7 +339,7 @@ function generateLicenseIdCandidate(): string {
   return `GROWY-${code}`;
 }
 
-export async function generateUniqueLicenseId(db: Firestore): Promise<string> {
+export async function generateUniqueLicenseId(db: ServerFirestoreDb): Promise<string> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const candidate = generateLicenseIdCandidate();
     const existing = await db
@@ -345,7 +352,7 @@ export async function generateUniqueLicenseId(db: Firestore): Promise<string> {
   throw new Error('No fue posible generar un ID de licencia único.');
 }
 
-export async function readExcelConfigFromFirestore(db: Firestore): Promise<{
+export async function readExcelConfigFromFirestore(db: ServerFirestoreDb): Promise<{
   active: boolean;
   productName: string;
   priceAmount: number;
@@ -660,7 +667,7 @@ export async function sendTestExcelEmail(params: {
   missingResend?: boolean;
   message: string;
 }> {
-  const { db } = getFirebaseAdminContext();
+  const { db } = await ensureServerPaymentFirestore();
   const cfg = await readExcelConfigFromFirestore(db);
   const licenseId = 'GROWY-PRUEBA01';
   const xlsxBuffer = await generatePersonalizedExcelBuffer({
@@ -731,7 +738,7 @@ export async function fulfillExcelOrderIdempotent(params: {
   }
 
   const work = (async (): Promise<FulfillExcelResult> => {
-    const { db } = getFirebaseAdminContext();
+    const { db } = await ensureServerPaymentFirestore();
     const orderRef = db.collection('excelOrders').doc(params.orderId);
     const nowISO = new Date().toISOString();
 
@@ -834,7 +841,7 @@ export async function fulfillExcelOrderIdempotent(params: {
       await orderRef.update({
         status: 'entregada',
         deliveredAt: new Date().toISOString(),
-        lastError: FieldValue.delete(),
+        lastError: ServerFieldValue.delete(),
       });
 
       return {
@@ -962,8 +969,8 @@ export async function verifyAdminRequest(req: Request): Promise<
   }
 
   try {
-    const { auth, db } = getFirebaseAdminContext();
-    const decoded = await auth.verifyIdToken(idToken);
+    const verifierAuth = getTokenVerifierAuth();
+    const decoded = await verifierAuth.verifyIdToken(idToken);
     if (decoded.email_verified !== true) {
       return { ok: false, status: 403, error: 'Correo de administrador no verificado.' };
     }
@@ -971,40 +978,32 @@ export async function verifyAdminRequest(req: Request): Promise<
     if (email === BOOTSTRAPPED_ADMIN_EMAIL) {
       return { ok: true, uid: decoded.uid, email };
     }
-    try {
-      const adminMarker = await db.collection('admins').doc(decoded.uid).get();
-      if (!adminMarker.exists) {
-        return { ok: false, status: 403, error: 'Permisos insuficientes de administrador.' };
-      }
-      return { ok: true, uid: decoded.uid, email: email || decoded.uid };
-    } catch (firestoreErr) {
-      if (isAdminCredentialError(firestoreErr)) {
-        const cfg = readAppletConfig();
-        const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || cfg.projectId;
-        const databaseId =
-          process.env.FIRESTORE_DATABASE_ID?.trim() || cfg.firestoreDatabaseId || '(default)';
-        if (projectId) {
-          const restRes = await fetch(
-            `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(decoded.uid)}`,
-            { headers: { Authorization: `Bearer ${idToken}` } }
-          );
-          if (restRes.ok) {
-            return { ok: true, uid: decoded.uid, email: email || decoded.uid };
-          }
-          if (restRes.status === 404 || restRes.status === 403) {
-            return { ok: false, status: 403, error: 'Permisos insuficientes de administrador.' };
-          }
-        }
-      }
-      throw firestoreErr;
+    // Verificar admins/{uid} usando el propio token del llamante (respetando firestore.rules),
+    // de modo que la sesión técnica de pagos no necesite permisos sobre la colección admins.
+    const cfg = readAppletConfig();
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || cfg.projectId;
+    const databaseId =
+      process.env.FIRESTORE_DATABASE_ID?.trim() || cfg.firestoreDatabaseId || '(default)';
+    if (!projectId) {
+      return { ok: false, status: 503, error: 'Falta projectId para verificar administrador.' };
     }
+    const restRes = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(decoded.uid)}`,
+      { headers: { Authorization: `Bearer ${idToken}` } }
+    );
+    if (restRes.ok) {
+      return { ok: true, uid: decoded.uid, email: email || decoded.uid };
+    }
+    if (restRes.status === 404 || restRes.status === 403) {
+      return { ok: false, status: 403, error: 'Permisos insuficientes de administrador.' };
+    }
+    return { ok: false, status: 503, error: 'No se pudo verificar el estado de administrador.' };
   } catch (err) {
-    if (isAdminCredentialError(err)) {
+    if (isServerSessionError(err) || isAdminCredentialError(err)) {
       return {
         ok: false,
         status: 503,
-        error:
-          'Configura FIREBASE_SERVICE_ACCOUNT_JSON en el servidor para habilitar operaciones de Admin SDK.',
+        error: 'No se pudo inicializar el verificador de sesiones del servidor.',
       };
     }
     return { ok: false, status: 401, error: 'Sesión administrativa inválida o expirada.' };

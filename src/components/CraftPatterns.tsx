@@ -342,17 +342,28 @@ export const CraftHeroSpecimenCard: React.FC<{ className?: string }> = ({
   className = '',
 }) => (
   <div
-    className={`relative w-full max-w-[340px] sm:max-w-[380px] mx-auto py-4 flex items-center justify-center ${className}`}
+    className={`relative w-full max-w-[340px] sm:max-w-[400px] lg:max-w-[420px] mx-auto py-3 sm:py-5 flex flex-col items-center justify-center ${className}`}
   >
+    {/* Halo cálido multicapa que integra la mascota con la paleta de marca */}
     <div
       aria-hidden="true"
-      className="absolute -inset-3 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(242,154,82,0.44)_0%,rgba(244,180,200,0.38)_42%,rgba(122,31,43,0.2)_74%,transparent_100%)] blur-2xl pointer-events-none"
+      className="absolute -inset-4 rounded-full bg-[radial-gradient(circle_at_38%_30%,rgba(242,154,82,0.42)_0%,rgba(244,180,200,0.36)_40%,rgba(195,177,240,0.26)_64%,transparent_100%)] blur-2xl pointer-events-none"
     />
     <div
       aria-hidden="true"
-      className="absolute inset-8 rounded-full bg-white/75 dark:bg-[#C3B1F0]/22 blur-xl pointer-events-none"
+      className="absolute inset-6 sm:inset-7 rounded-full bg-white/80 dark:bg-[#C3B1F0]/22 blur-xl pointer-events-none"
     />
-    <GrowyCharacterArtwork className="relative z-10 w-full max-w-[260px] sm:max-w-[310px] mx-auto block select-none drop-shadow-[0_22px_32px_rgba(23,19,15,0.18)]" />
+    {/* Círculo sutil detrás de la mascota para enmarcarla sin competir con el titular */}
+    <div
+      aria-hidden="true"
+      className="absolute w-[74%] aspect-square rounded-full border border-[rgba(122,31,43,0.12)] dark:border-[#EFE6D6]/15 bg-[radial-gradient(circle_at_50%_42%,rgba(255,253,248,0.88)_0%,rgba(239,230,214,0.35)_70%,transparent_100%)] dark:bg-[radial-gradient(circle_at_50%_42%,rgba(195,177,240,0.18)_0%,rgba(23,19,15,0)_72%)] pointer-events-none"
+    />
+    <GrowyCharacterArtwork className="relative z-10 w-full max-w-[270px] sm:max-w-[340px] lg:max-w-[375px] mx-auto block select-none" />
+    {/* Sombra de apoyo suave debajo de la moneda dorada */}
+    <div
+      aria-hidden="true"
+      className="relative z-0 -mt-3 w-[54%] h-4 rounded-full bg-[#17130F]/18 dark:bg-black/45 blur-md pointer-events-none"
+    />
   </div>
 );
 

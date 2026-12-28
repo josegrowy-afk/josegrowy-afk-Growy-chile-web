@@ -472,6 +472,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "items", "hasEquilibrio", "hasExcel", "subtotalCLP", "discountCLP", "totalCLP", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido unificado de Mercado Pago Checkout Pro (API de Orders). Lectura y escritura exclusivas del servidor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "externalReference": { "type": "string", "maxLength": 128 },
+        "estado": { "type": "string", "enum": ["pendiente", "pagado", "rechazado", "error"] },
+        "email": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "totalAmountClp": { "type": "number" },
+        "totalAmountStr": { "type": "string", "maxLength": 20 },
+        "currency": { "type": "string", "enum": ["CLP"] },
+        "mpOrderId": { "type": "string", "maxLength": 128 },
+        "processedMpOrderId": { "type": "string", "maxLength": 128 },
+        "mpStatus": { "type": "string", "maxLength": 60 },
+        "mpStatusDetail": { "type": "string", "maxLength": 80 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "externalReference", "estado", "email", "items", "totalAmountClp", "totalAmountStr", "currency", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -546,6 +571,10 @@
     "/cartOrders/{orderId}": {
       "schema": { "$ref": "#/entities/CartOrder" },
       "description": "Órdenes unificadas del carrito de compra procesadas desde servidor."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos unificados de Mercado Pago Orders API gestionados exclusivamente desde el servidor (sin acceso directo desde clientes)."
     }
   }
 }

@@ -248,6 +248,29 @@ export function getSubscriptionStatus(
     };
   }
 
+  const hasActiveAutoDebit =
+    profile.mpSubscriptionStatus === 'authorized' ||
+    (profile.autoRenewEnabled === true &&
+      profile.mpSubscriptionStatus !== 'cancelled' &&
+      profile.mpSubscriptionStatus !== 'paused' &&
+      profile.mpSubscriptionStatus !== 'none' &&
+      Boolean(profile.mpSubscriptionStatus));
+
+  if (hasActiveAutoDebit || !/^\d{4}-\d{2}-\d{2}$/.test(nextDueISO.trim())) {
+    return {
+      isExemptAdmin: false,
+      isComplimentary: false,
+      planType,
+      isAnnual,
+      hasBillingDay,
+      billingDay,
+      nextDueISO,
+      daysUntilDue: null,
+      isExpired: false,
+      shouldShowReminder: false,
+    };
+  }
+
   const todayISO = toISODateLocal(now);
   const daysUntilDue = diffCalendarDays(todayISO, nextDueISO);
   // Cuando finaliza la fecha de pago mensual o los 12 meses del plan anual, la página bloquea acceso hasta renovar.

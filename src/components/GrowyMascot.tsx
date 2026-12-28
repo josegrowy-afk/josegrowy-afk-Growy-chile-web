@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { GROWY_EASE } from './MotionPrimitives';
@@ -167,6 +167,12 @@ export const GrowyMascot: React.FC<GrowyMascotProps> = ({
   const asset = MASCOT_ASSETS[pose];
   const resolvedAlt = decorative ? '' : (alt ?? asset.defaultAlt);
   const isMini = pose === 'mini';
+  // 0: WebP · 1: PNG directo · 2: PNG con retry · 3: oculto sin ícono roto
+  const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2 | 3>(0);
+
+  useEffect(() => {
+    setFallbackStage(0);
+  }, [pose]);
 
   const floatAnimate =
     !prefersReducedMotion && animate === 'float'
@@ -182,28 +188,52 @@ export const GrowyMascot: React.FC<GrowyMascotProps> = ({
         ? { duration: 0.42, ease: GROWY_EASE }
         : undefined;
 
-  const pictureNode = (
-    <picture className="block w-full h-full">
-      <source srcSet={asset.webp} type="image/webp" />
+  const imgClass = `w-full h-full select-none pointer-events-none ${
+    medallion ? 'object-cover object-top scale-105' : 'object-contain'
+  } ${
+    lightHalo
+      ? 'drop-shadow-[0_10px_22px_rgba(239,230,214,0.22)]'
+      : 'drop-shadow-[0_10px_18px_rgba(23,19,15,0.16)]'
+  } ${imgClassName}`;
+
+  const sharedImgProps = {
+    alt: resolvedAlt,
+    width: asset.width,
+    height: asset.height,
+    loading: (priority ? 'eager' : 'lazy') as 'eager' | 'lazy',
+    decoding: 'async' as const,
+    fetchPriority: (priority ? 'high' : 'auto') as 'high' | 'auto',
+    draggable: false,
+    'aria-hidden': decorative ? true : undefined,
+    className: imgClass,
+  };
+
+  const pictureNode =
+    fallbackStage === 0 ? (
+      <picture className="block w-full h-full">
+        <source srcSet={asset.webp} type="image/webp" />
+        <img
+          key={`${pose}-webp`}
+          src={asset.png}
+          {...sharedImgProps}
+          onError={() => setFallbackStage(1)}
+        />
+      </picture>
+    ) : fallbackStage === 1 ? (
       <img
+        key={`${pose}-png`}
         src={asset.png}
-        alt={resolvedAlt}
-        width={asset.width}
-        height={asset.height}
-        loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
-        draggable={false}
-        aria-hidden={decorative ? true : undefined}
-        className={`w-full h-full select-none pointer-events-none ${
-          medallion ? 'object-cover object-top scale-105' : 'object-contain'
-        } ${
-          lightHalo
-            ? 'drop-shadow-[0_10px_22px_rgba(239,230,214,0.22)]'
-            : 'drop-shadow-[0_10px_18px_rgba(23,19,15,0.16)]'
-        } ${imgClassName}`}
+        {...sharedImgProps}
+        onError={() => setFallbackStage(2)}
       />
-    </picture>
-  );
+    ) : fallbackStage === 2 ? (
+      <img
+        key={`${pose}-retry`}
+        src={`${asset.png}?v=4`}
+        {...sharedImgProps}
+        onError={() => setFallbackStage(3)}
+      />
+    ) : null;
 
   return (
     <div

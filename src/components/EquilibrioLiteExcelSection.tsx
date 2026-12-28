@@ -16,10 +16,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { PRECIO_LITE_EXCEL } from '../data/productsCatalog';
 import { formatClp } from '../finance/subscription';
 import {
-  createExcelCheckoutOrder,
   DEFAULT_LANDING_CONTENT,
   trackFunnelStepOncePerSession,
 } from '../firebase/services';
+import {
+  navigateToMercadoPagoCheckout,
+  requestMercadoPagoOrderCheckout,
+} from '../services/mercadoPagoOrdersClient';
 import type { AppConfig } from '../types/finance';
 import { CraftEthnicCornerAccent, CraftStampBadge } from './CraftPatterns';
 import { SectionTitle, SolidCard } from './design-system';
@@ -545,14 +548,13 @@ export const EquilibrioLiteExcelCheckoutModal: React.FC<EquilibrioLiteExcelCheck
 
     setSubmitting(true);
     try {
-      const res = await createExcelCheckoutOrder({
-        name: cleanName,
+      const res = await requestMercadoPagoOrderCheckout({
+        items: [{ id: 'excel_lite', quantity: 1 }],
         email: cleanEmail,
-        emailConfirm: cleanConfirm,
-        termsAccepted: true,
+        buyerName: cleanName,
       });
-      if (res.checkoutUrl) {
-        window.location.href = res.checkoutUrl;
+      if (res.checkout_url) {
+        navigateToMercadoPagoCheckout(res.checkout_url);
         return;
       }
       setFormError('No recibimos el enlace de pago de Mercado Pago. Intenta nuevamente.');

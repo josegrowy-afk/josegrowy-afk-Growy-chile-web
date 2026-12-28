@@ -9,7 +9,7 @@ export interface GrowyProductCatalogItem {
   name: string;
   shortName: string;
   formatLabel: 'Aplicación web' | 'Planilla Excel';
-  paymentTypeLabel: 'Suscripción mensual' | 'Pago único';
+  paymentTypeLabel: 'Suscripción mensual' | 'Pago único' | 'Pago único por período';
   paymentBadgeNote: string;
   annualBadgeLabel?: string;
   annualNoteWhenZero?: string;
@@ -35,8 +35,8 @@ export const GROWY_PRODUCTS: readonly GrowyProductCatalogItem[] = [
     name: 'Equilibrio',
     shortName: 'Equilibrio',
     formatLabel: 'Aplicación web',
-    paymentTypeLabel: 'Suscripción mensual',
-    paymentBadgeNote: 'Suscripción mensual · Cancela cuando quieras',
+    paymentTypeLabel: 'Pago único por período',
+    paymentBadgeNote: 'Pago único por 1 o 12 meses · No se renueva solo',
     annualBadgeLabel: 'Plan anual · $49.990 / año',
     annualNoteWhenZero: 'definir precio',
     monthlyPriceClp: 5990,
@@ -158,9 +158,9 @@ export function buildComparisonRows(): ComparisonMatrixRow[] {
     },
     {
       label: 'Tipo de pago',
-      equilibrio: 'Suscripción mensual',
+      equilibrio: 'Mensual: débito automático (cancelable). Anual: pago único 12 meses (no se renueva solo)',
       excelLite: 'Pago único',
-      personalBudget: 'Suscripción mensual',
+      personalBudget: 'Pago único mensual (o gratis con Equilibrio)',
     },
     {
       label: 'Precio',
@@ -262,6 +262,6 @@ export function recommendGrowyProduct(answers: {
   return {
     productId: 'equilibrio',
     reason:
-      'Buscas una aplicación web mensual para gestionar tu empresa: aquí tienes punto de equilibrio automático, flujo real vs proyectado, inventario y Analista PYME.',
+      'Buscas una aplicación web para gestionar tu empresa: puedes elegir mensual con débito automático cancelable cuando quieras o anual en pago único por 12 meses (sin renovación automática), con punto de equilibrio automático, flujo real vs proyectado, inventario y Analista PYME.',
   };
 }

@@ -33,6 +33,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Sesión técnica del servidor de pagos (Firebase Auth correo/contraseña en Node.js).
+    function isPaymentServer() {
+      return isSignedIn() && request.auth.uid == '90MkY8g08QWw11s0OYBfVfwYZfb2';
+    }
+
     function isBootstrappedAdmin() {
       return isVerifiedUser() &&
         ('email' in request.auth.token) &&
@@ -531,7 +536,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id', 'name', 'email', 'status', 'amountCLP', 'couponCode', 'discountPercent',
-        'paymentReference', 'licenseId', 'termsAcceptedAt', 'createdAt', 'paidAt',
+        'paymentReference', 'licenseId', 'sourceOrderId', 'termsAcceptedAt', 'createdAt', 'paidAt',
         'deliveredAt', 'deliveryAttempts', 'lastError'
       ]) &&
       isValidId(data.id) &&
@@ -542,6 +547,7 @@ service cloud.firestore {
       (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
       (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent in [15, 50])) &&
       (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 160)) &&
+      (!('sourceOrderId' in data) || (data.sourceOrderId is string && data.sourceOrderId.size() <= 128)) &&
       data.licenseId is string && data.licenseId.size() >= 6 && data.licenseId.size() <= 32 &&
       data.licenseId.matches('^GROWY-[A-Z0-9]{8}$') &&
       data.termsAcceptedAt is string && data.termsAcceptedAt.size() >= 10 && data.termsAcceptedAt.size() <= 40 &&
@@ -604,6 +610,29 @@ service cloud.firestore {
       (!('reason' in data) || (data.reason is string && data.reason.size() <= 240)) &&
       data.processedAt is string && data.processedAt.size() >= 10 && data.processedAt.size() <= 40 &&
       data.createdAt is timestamp;
+    }
+
+    function isValidOrderWebhookIdempotency(data) {
+      return data.keys().hasAll([
+        'paymentId', 'mpOrderId', 'orderId', 'source', 'amountCLP', 'status', 'processedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'paymentId', 'mpOrderId', 'orderId', 'uid', 'source', 'amountCLP',
+        'status', 'statusDetail', 'fulfillmentOutcome', 'nextPaymentDueAt',
+        'excelOrderId', 'processedAt'
+      ]) &&
+      data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 140 &&
+      data.mpOrderId is string && data.mpOrderId.size() >= 1 && data.mpOrderId.size() <= 128 &&
+      isValidId(data.orderId) &&
+      (!('uid' in data) || data.uid == null || isValidId(data.uid)) &&
+      data.source == 'mercadopago_orders_webhook' &&
+      data.amountCLP is number && data.amountCLP >= 0 && data.amountCLP <= 100000000 &&
+      data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
+      (!('statusDetail' in data) || (data.statusDetail is string && data.statusDetail.size() <= 80)) &&
+      (!('fulfillmentOutcome' in data) || (data.fulfillmentOutcome is string && data.fulfillmentOutcome.size() <= 60)) &&
+      (!('nextPaymentDueAt' in data) || data.nextPaymentDueAt == null || (data.nextPaymentDueAt is string && data.nextPaymentDueAt.size() == 10 && data.nextPaymentDueAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+      (!('excelOrderId' in data) || data.excelOrderId == null || isValidId(data.excelOrderId)) &&
+      data.processedAt is timestamp;
     }
 
     function isValidSiteDailyStat(data) {
@@ -670,8 +699,8 @@ service cloud.firestore {
 
     // 4. Users (PII + Access Control + Atomic Code Redemption)
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin() || isPaymentServer());
+      allow list: if isAdmin() || isPaymentServer();
 
       allow create: if isValidId(userId) && isValidUserProfile(incoming()) &&
         incoming().uid == userId &&
@@ -693,6 +722,18 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
+          // Servidor de pagos: solo campos de plan/suscripción/vigencia; nunca role, uid, email ni createdAt
+          (isPaymentServer() &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accessStatus', 'paymentStatus', 'planType', 'billingDay',
+              'nextPaymentDueAt', 'lastPaymentAt', 'paymentReference',
+              'mpPreapprovalId', 'mpSubscriptionStatus', 'autoRenewEnabled',
+              'personalBudgetAccessStatus', 'personalBudgetNextPaymentDueAt',
+              'personalBudgetLastPaymentAt', 'personalBudgetPreapprovalId',
+              'personalBudgetSubscriptionStatus', 'updatedAt'
+            ])) ||
           (isOwner(userId) && isComplimentaryTestClient() &&
             existing().role == 'user' &&
             incoming().role == 'user' &&
@@ -804,6 +845,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
+            isPaymentServer() ||
             (isOwner(userId) && isVerifiedUser())
           );
 
@@ -813,7 +855,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
-            (isOwner(userId) && isVerifiedUser() &&
+            (((isOwner(userId) && isVerifiedUser()) || isPaymentServer()) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'receiptStatus', 'receiptNumber', 'receiptSentTo', 'receiptSentAt', 'updatedAt'
               ]))
@@ -889,9 +931,11 @@ service cloud.firestore {
     // 8. Admin Audit Logs (Append-only)
     match /adminLogs/{logId} {
       allow get, list: if isAdmin();
-      allow create: if isValidId(logId) && isAdmin() && isValidAdminLog(incoming()) &&
-        incoming().adminUid == request.auth.uid &&
-        incoming().createdAt == request.time;
+      allow create: if isValidId(logId) && isValidAdminLog(incoming()) &&
+        incoming().createdAt == request.time && (
+          (isAdmin() && incoming().adminUid == request.auth.uid) ||
+          (isPaymentServer() && incoming().adminUid == 'system-webhook')
+        );
       allow update, delete: if false;
     }
 
@@ -917,34 +961,79 @@ service cloud.firestore {
       allow delete: if isValidId(eventId) && isAdmin();
     }
 
-    // 11. Equilibrio Lite Excel Orders (No public/client writes; server Admin SDK & verified admins only)
+    // 11. Equilibrio Lite Excel Orders (No public/client writes; server payment session & verified admins only)
     match /excelOrders/{orderId} {
-      allow get, list: if isAdmin();
-      allow create: if false;
-      allow update: if isValidId(orderId) && isAdmin() && isValidExcelOrder(incoming()) &&
+      allow get, list: if isAdmin() || isPaymentServer();
+      allow create: if isValidId(orderId) && isPaymentServer() && isValidExcelOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(orderId) && isValidExcelOrder(incoming()) &&
         incoming().id == existing().id &&
         incoming().name == existing().name &&
         incoming().email == existing().email &&
         incoming().amountCLP == existing().amountCLP &&
         incoming().licenseId == existing().licenseId &&
         incoming().termsAcceptedAt == existing().termsAcceptedAt &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastError']) &&
-        incoming().status == 'anulada';
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastError']) &&
+            incoming().status == 'anulada') ||
+          (isPaymentServer() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentReference', 'paidAt', 'deliveredAt',
+              'deliveryAttempts', 'lastError', 'sourceOrderId'
+            ]))
+        );
       allow delete: if false;
     }
 
-    // 12. Equilibrio Subscription Orders (Created/updated strictly by server Admin SDK)
+    // 12. Equilibrio Subscription Orders (Created/updated strictly by server payment session)
     match /equilibrioOrders/{orderId} {
-      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow get: if isValidId(orderId) && (isAdmin() || isPaymentServer() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create, update, delete: if false;
+      allow create: if isValidId(orderId) && isPaymentServer() && isValidEquilibrioOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isPaymentServer() && isValidEquilibrioOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().productCode == existing().productCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
     }
 
     // 13. Processed Mercado Pago Payments (Server idempotency & audit log; admin read-only)
     match /processedPayments/{paymentId} {
-      allow get, list: if isAdmin();
-      allow create, update, delete: if false;
+      allow get: if isAdmin() || (isValidId(paymentId) && isPaymentServer());
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId) && isPaymentServer() && (
+        (isValidProcessedPayment(incoming()) &&
+          incoming().id == paymentId &&
+          incoming().createdAt == request.time) ||
+        (isValidOrderWebhookIdempotency(incoming()) &&
+          incoming().processedAt == request.time)
+      );
+      allow update: if isValidId(paymentId) && isPaymentServer() && (
+        (isValidProcessedPayment(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().mpPaymentId == existing().mpPaymentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().outcome == 'revoked' &&
+          incoming().status in ['refunded', 'charged_back']) ||
+        (isValidOrderWebhookIdempotency(incoming()) &&
+          incoming().paymentId == existing().paymentId &&
+          incoming().mpOrderId == existing().mpOrderId &&
+          incoming().orderId == existing().orderId &&
+          incoming().source == existing().source &&
+          incoming().amountCLP == existing().amountCLP &&
+          incoming().processedAt == existing().processedAt &&
+          incoming().fulfillmentOutcome == 'revoked' &&
+          incoming().status in ['refunded', 'charged_back'])
+      );
+      allow delete: if false;
     }
 
     // 14. Daily Aggregated Site Traffic Stats (Server increments; admin read-only)
@@ -955,7 +1044,7 @@ service cloud.firestore {
 
     // 15. Admin Discount Coupons (15% or 50%, toggled active/inactive by admin; active single-code get allowed, no public list)
     match /discountCoupons/{couponCode} {
-      allow get: if isValidCouponCode(couponCode) && (existing().active == true || isAdmin());
+      allow get: if isValidCouponCode(couponCode) && (existing().active == true || isAdmin() || isPaymentServer());
       allow list: if isAdmin();
       allow create: if isValidCouponCode(couponCode) && isAdmin() && isValidDiscountCoupon(incoming()) &&
         incoming().code == couponCode &&
@@ -963,19 +1052,58 @@ service cloud.firestore {
         incoming().usageCount == 0 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isValidCouponCode(couponCode) && isAdmin() && isValidDiscountCoupon(incoming()) &&
+      allow update: if isValidCouponCode(couponCode) && isValidDiscountCoupon(incoming()) &&
         incoming().code == existing().code &&
         incoming().createdByUid == existing().createdByUid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isPaymentServer() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']) &&
+            incoming().usageCount == existing().usageCount + 1)
+        );
       allow delete: if isValidCouponCode(couponCode) && isAdmin();
     }
 
-    // 16. Unified Shopping Cart Orders (Created and updated strictly by server Admin SDK)
+    // 16. Unified Shopping Cart Orders (Created and updated strictly by server payment session)
     match /cartOrders/{orderId} {
-      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow get: if isValidId(orderId) && (isAdmin() || isPaymentServer() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create, update, delete: if false;
+      allow create: if isValidId(orderId) && isPaymentServer() &&
+        incoming().id == orderId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isPaymentServer() &&
+        incoming().id == existing().id &&
+        incoming().items == existing().items &&
+        incoming().totalCLP == existing().totalCLP &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 17. Unified Mercado Pago Orders API (Solo sesión técnica del servidor; cero acceso de clientes o admins)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isPaymentServer();
+      allow list: if false;
+      allow create: if isValidId(orderId) && isPaymentServer() &&
+        incoming().id == orderId &&
+        incoming().externalReference == orderId &&
+        incoming().currency == 'CLP' &&
+        incoming().estado in ['pendiente', 'pagado', 'rechazado', 'error'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isPaymentServer() &&
+        incoming().id == existing().id &&
+        incoming().externalReference == existing().externalReference &&
+        incoming().items == existing().items &&
+        incoming().totalAmountClp == existing().totalAmountClp &&
+        incoming().totalAmountStr == existing().totalAmountStr &&
+        incoming().currency == existing().currency &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().estado in ['pendiente', 'pagado', 'rechazado', 'error'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

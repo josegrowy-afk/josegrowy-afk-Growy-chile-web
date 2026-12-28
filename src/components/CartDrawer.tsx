@@ -20,9 +20,15 @@ import {
   getPersonalBudgetPricing,
 } from '../finance/subscription';
 import {
-  createCartCheckoutSession,
+  createMercadoPagoRecurringCheckout,
   trackFunnelStepOncePerSession,
 } from '../firebase/services';
+import {
+  isValidBuyerEmail,
+  navigateToMercadoPagoCheckout,
+  requestMercadoPagoOrderCheckout,
+  type MercadoPagoCheckoutItemId,
+} from '../services/mercadoPagoOrdersClient';
 import type { AppConfig, BillingDay, UserProfile } from '../types/finance';
 import { useCart } from './CartContext';
 import { EquilibrioProductIcon } from './GrowyMotifs';
@@ -100,6 +106,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const hasExcel = items.includes('excel_lite');
   const hasPersonalBudget = items.includes('personal_budget');
   const requiresAuth = hasEquilibrio || hasPersonalBudget;
+  const hasActiveAutoDebit = Boolean(
+    profile &&
+      (profile.mpSubscriptionStatus === 'authorized' ||
+        (profile.autoRenewEnabled === true &&
+          profile.mpSubscriptionStatus !== 'cancelled' &&
+          profile.mpSubscriptionStatus !== 'paused' &&
+          profile.mpSubscriptionStatus !== 'none'))
+  );
 
   const [billingDay, setBillingDay] = useState<BillingDay>(
     profile?.billingDay === 5 || profile?.billingDay === 15 || profile?.billingDay === 30
@@ -112,6 +126,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [newTabCheckoutUrl, setNewTabCheckoutUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile?.billingDay === 5 || profile?.billingDay === 15 || profile?.billingDay === 30) {
@@ -148,11 +163,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 : excelProductName,
         subtitle:
           id === 'equilibrio_annual'
-            ? '12 meses completos · máx. 2 empresas · incluye Presupuesto Personal gratis'
+            ? 'Pago único 12 meses · no se renueva solo · incluye Presupuesto Personal gratis'
             : id === 'equilibrio_monthly'
-              ? 'Acceso mensual · máx. 2 empresas · incluye Presupuesto Personal gratis'
+              ? 'Débito automático mensual · se renueva solo · cancelable cuando quieras (+ Presupuesto Personal gratis)'
               : id === 'personal_budget'
-                ? 'Suscripción mensual · finanzas del dueño pyme'
+                ? 'Pago único 1 mes · no se renueva solo · finanzas del dueño pyme'
                 : 'Pago único · entrega por correo',
         finalClp: base,
       };
@@ -215,18 +230,70 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       }
     }
 
+    const resolvedEmail = (
+      hasExcel ? buyerEmail : buyerEmail || profile?.email || ''
+    )
+      .trim()
+      .toLowerCase();
+    if (!isValidBuyerEmail(resolvedEmail)) {
+      setCheckoutError('Ingresa un correo electrónico válido para pagar en Mercado Pago.');
+      return;
+    }
+
+    if (hasEquilibrio && hasActiveAutoDebit) {
+      setCheckoutError(
+        'Ya tienes un débito automático activo de Equilibrio. Cancélalo primero desde Configuración → Suscripción antes de pagar otro plan.'
+      );
+      return;
+    }
+
+    if (hasMonthly && hasExcel) {
+      setCheckoutError(
+        'El plan Equilibrio Mensual usa débito automático y no puede mezclarse en la misma orden con la planilla Excel. Cambia Equilibrio a Plan Anual (pago único) o cómpralos por separado.'
+      );
+      return;
+    }
+
+    if (hasMonthly && profile) {
+      setNewTabCheckoutUrl(null);
+      setSubmitting(true);
+      try {
+        const res = await createMercadoPagoRecurringCheckout({
+          profile,
+          planType: 'monthly',
+          appConfig: config,
+          backUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+        });
+        const { openedInNewTab } = navigateToMercadoPagoCheckout(res.checkoutUrl);
+        if (openedInNewTab) {
+          setNewTabCheckoutUrl(res.checkoutUrl);
+        }
+      } catch (err) {
+        setCheckoutError(
+          err instanceof Error
+            ? err.message
+            : 'No pudimos iniciar tu débito automático mensual en Mercado Pago.'
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    setNewTabCheckoutUrl(null);
     setSubmitting(true);
     try {
-      const res = await createCartCheckoutSession({
-        items,
-        billingDay: hasMonthly ? billingDay : undefined,
-        buyerName: hasExcel ? buyerName.trim() : profile?.displayName,
-        buyerEmail: hasExcel ? buyerEmail.trim().toLowerCase() : profile?.email,
-        buyerEmailConfirm: hasExcel ? buyerEmailConfirm.trim().toLowerCase() : undefined,
-        termsAccepted: hasExcel ? termsAccepted : true,
+      const orderItems = items
+        .filter((id): id is MercadoPagoCheckoutItemId => id !== 'equilibrio_monthly')
+        .map((id) => ({ id, quantity: 1 }));
+      const res = await requestMercadoPagoOrderCheckout({
+        items: orderItems,
+        email: resolvedEmail,
+        ...(hasExcel ? { buyerName: buyerName.trim() } : {}),
       });
-      if (res.checkoutUrl && typeof window !== 'undefined') {
-        window.location.assign(res.checkoutUrl);
+      const { openedInNewTab } = navigateToMercadoPagoCheckout(res.checkout_url);
+      if (openedInNewTab) {
+        setNewTabCheckoutUrl(res.checkout_url);
       }
     } catch (err) {
       setCheckoutError(
@@ -333,7 +400,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             Equilibrio · Plan Anual
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
-                            12 meses · incluye Presupuesto Personal gratis
+                            Pago único 12 meses · no se renueva solo · + Presupuesto Personal gratis
                           </p>
                         </div>
                       </div>
@@ -354,7 +421,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             Equilibrio · Plan Mensual
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
-                            Mes a mes · incluye Presupuesto Personal gratis
+                            Débito automático mensual · se renueva solo · + Presupuesto Personal gratis
                           </p>
                         </div>
                       </div>
@@ -713,6 +780,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 )}
 
+                {newTabCheckoutUrl && (
+                  <div className="p-3 rounded-2xl bg-[var(--pos-soft)] border border-[var(--pos-border)] text-xs text-[var(--text-primary)] space-y-1">
+                    <p className="font-semibold">
+                      Abrimos Mercado Pago en una pestaña nueva para completar tu compra.
+                    </p>
+                    <a
+                      href={newTabCheckoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-bold text-[var(--pos-text)]"
+                    >
+                      Si no se abrió, haz clic aquí para pagar
+                    </a>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   disabled={submitting}
@@ -729,7 +812,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       ? 'Preparando Mercado Pago...'
                       : requiresAuth && !isSignedIn
                         ? 'Iniciar sesión para pagar'
-                        : `Pagar ${formatClp(totalClp)} en Mercado Pago`}
+                        : 'Pagar con Mercado Pago'}
                   </span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
